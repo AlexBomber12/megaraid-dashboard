@@ -647,11 +647,14 @@ class Deployment:
             directory = release / "migrations"
             self.host.protect(directory)
             self.host.protect(release / "alembic.ini")
-            result = {"alembic.ini": read_file(release / "alembic.ini")}
+            result = {"alembic.ini": read_file(release / "alembic.ini").replace(b"\r\n", b"\n")}
             for path in directory.rglob("*"):
                 if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
                     self.host.protect(path)
-                    result[str(path.relative_to(directory))] = read_file(path)
+                    content = read_file(path)
+                    if path.suffix == ".py":
+                        content = content.replace(b"\r\n", b"\n")
+                    result[str(path.relative_to(release))] = content
             return result
 
         if sources(self.old) != sources(self.new):
