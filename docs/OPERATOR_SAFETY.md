@@ -11,10 +11,11 @@
 
 # Operator control coverage and safety contract
 
-On Events, the source links and Refresh use authenticated GET routes. Opening Controller
-or refreshing issues one fixed read, `/c0 show events type=latest=100`. The browser
-test in `tests/e2e/test_events_page.py` checks the read count after navigation, an idle
-interval, refresh and return to Dashboard. No background job polls the firmware log.
+On Events, opening Controller and each eligible page refresh issue the same authenticated
+read, `/c0 show events type=latest=1000`. The shared browser refresh runs every 30 seconds
+while visible and idle. `tests/e2e/test_events_page.py` verifies that the view retains
+the last successful result on failure, recovers on the next poll and stops reading the
+controller after navigation back to Dashboard.
 
 The following source-relocation/disclosure inventory is historical evidence from
 #150-152; #154 replaces one-value disclosures with visible technical fields and

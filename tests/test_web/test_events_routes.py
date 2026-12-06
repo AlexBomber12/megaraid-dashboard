@@ -148,20 +148,21 @@ def test_events_partial_without_cursor_returns_auto_refresh_fragment() -> None:
     assert "site-header" not in response.text
 
 
-def test_events_partial_without_cursor_refreshes_header_timestamp(
+@pytest.mark.parametrize("path", ["/events", "/partials/events"])
+def test_events_title_omits_controller_snapshot(
+    path: str,
     sample_snapshot: StorcliSnapshot,
 ) -> None:
     test_app = create_app()
     with TestClient(test_app, headers=TEST_AUTH_HEADER) as client:
         _insert_app_snapshot(test_app, sample_snapshot)
         _insert_app_events(test_app, count=1)
-        response = client.get("/partials/events")
+        response = client.get(path)
 
     assert response.status_code == 200
-    assert "<h1>Events</h1>" in response.text
-    assert "LSI MegaRAID SAS9270CV-8i" in response.text
-    assert 'datetime="2026-04-25T12:00:00Z" data-local-time hidden' in response.text
-    assert "<noscript>2026-04-25T12:00:00Z UTC</noscript>" in response.text
+    assert re.search(r'<section class="page-title">\s*<h1>Events</h1>\s*</section>', response.text)
+    assert 'aria-label="Event source"' in response.text
+    assert "data-local-time hidden" in response.text
     assert "Waiting for first metrics collection" not in response.text
 
 
@@ -564,7 +565,7 @@ def _insert_app_event(
         return _InsertedEvent(id=event.id, occurred_at=event.occurred_at)
 
 
-def test_controller_log_authentication_manual_reads_and_errors() -> None:
+def test_controller_log_authentication_reads_and_errors() -> None:
     from unittest.mock import patch
 
     from megaraid_dashboard.storcli import StorcliError
@@ -574,7 +575,11 @@ def test_controller_log_authentication_manual_reads_and_errors() -> None:
     with (
         patch(
             "megaraid_dashboard.web.routes.read_event_log",
-            side_effect=[[row], [], StorcliError("Read failed")],
+            side_effect=[
+                [row, row.model_copy(update={"sequence": "0x08", "time": "09:09"})],
+                [],
+                StorcliError("Read failed"),
+            ],
         ) as read,
         TestClient(create_app()) as client,
     ):
@@ -584,9 +589,13 @@ def test_controller_log_authentication_manual_reads_and_errors() -> None:
         result = client.get("/events/controller", headers=TEST_AUTH_HEADER)
         assert result.status_code == 200
         assert result.headers["cache-control"] == "no-store"
+        assert "<td>&lt;test&gt;</td><td>2</td>" in result.text
+        assert "Individual events (2)" in result.text
+        assert "0x08" in result.text
         assert "&lt;test&gt;" in result.text
         assert 'id="events-poller"' not in result.text
-        assert 'data-live-refresh="off"' in result.text
+        assert 'id="controller-events"' in result.text
+        assert 'data-live-refresh="off"' not in result.text
         empty = client.get("/events/controller", headers=TEST_AUTH_HEADER)
         assert "No events recorded by the controller" in empty.text
         failure = client.get("/events/controller", headers=TEST_AUTH_HEADER)

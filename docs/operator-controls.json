@@ -3,7 +3,7 @@
     "<a href=\"{{ request.url_for('overview').path }}\">"
   ],
   "src/megaraid_dashboard/templates/pages/controller_events.html": [
-    "<a class=\"button\" href=\"{{ request.url_for('controller_events').path }}\">"
+    "<summary>"
   ],
   "src/megaraid_dashboard/templates/pages/drive_detail_v2.html": [
     "<a href=\"{{ request.url_for('overview').path }}\">",

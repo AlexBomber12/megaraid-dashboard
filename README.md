@@ -76,11 +76,12 @@ The local development UI is served at <http://127.0.0.1:8090/>.
 ### Events
 
 Open **Events → Dashboard** for the dashboard's detected events, filters and live updates.
-Choose **Controller** to read up to 100 recent firmware events in controller order. Times are
-shown as reported by the controller. **Refresh** reads the hardware again. The log is
-displayed on demand and is never imported into the dashboard database.
+Choose **Controller** to read up to 1,000 recent firmware events. The summary groups matching codes and descriptions.
+Expand **Individual events** for every occurrence in controller order. Times are
+shown as reported by the controller. While this page is visible and idle, it reads the log again every 30 seconds.
+Returning to the tab also refreshes it. Firmware events are displayed without database import.
 
-This view requires StorCLI support for `/c0 show events type=latest=100` on standard output.
+This view requires StorCLI support for `/c0 show events type=latest=1000` on standard output.
 For an existing sudo-based installation, authorize that exact command for the service user
 and configured binary when reviewing the sudoers update. An unsupported CLI or missing
 permission produces an unavailable message. The Dashboard source works independently.
