@@ -4020,6 +4020,7 @@ def controller_events(request: Request, page: int = 1, anchor: str = "") -> Resp
         error = str(exc)
     # Older pages share the first sequence of the browsing window. New firmware
     # entries can then arrive without shifting records across page boundaries.
+    browsing_history = page > 1
     expired = False
     if page > 1 and anchor and records:
         for index, event in enumerate(records):
@@ -4047,6 +4048,7 @@ def controller_events(request: Request, page: int = 1, anchor: str = "") -> Resp
             "records": records[start : start + page_size],
             "anchor": records[0].sequence if records else "",
             "expired": expired,
+            "browsing_history": browsing_history,
             "page": page,
             "pages": pages,
             "first": start + 1,

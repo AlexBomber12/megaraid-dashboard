@@ -34,6 +34,8 @@
               {% endif %}
             {% endfor %}
           </nav>
+        {% elif browsing_history %}
+          <a href="{{ request.url_for('controller_events').path }}">Return to latest events</a>
         {% endif %}
       {% else %}
         <p>No events recorded by the controller.</p>

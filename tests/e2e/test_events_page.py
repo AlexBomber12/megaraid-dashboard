@@ -268,4 +268,11 @@ def test_controller_log_pages_retain_history_on_refresh(
     expect(seq.first).to_have_text("53")
     page.get_by_role("link", name="Page 1", exact=True).click()
     expect(seq.first).to_have_text("104")
+    page.get_by_role("link", name="Page 2", exact=True).click()
+    del records[50:]
+    records.insert(0, records[0].model_copy(update={"sequence": "105"}))
+    page.clock.fast_forward(30_000)
+    expect(seq.first).to_have_text("104")
+    page.get_by_role("link", name="Return to latest events").click()
+    expect(seq.first).to_have_text("105")
     expect(log.get_by_role("table")).to_have_count(1)
