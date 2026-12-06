@@ -575,6 +575,7 @@ routine changes, recoveries, and successful operations. SMTP behaviour, its
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
+| `DASHBOARD_PUBLIC_URL` | str | HTTPS with the service hostname | Public dashboard URL for firmware alerts, including any proxy prefix. |
 | `TELEGRAM_ENABLED` | bool | `false` | Run the Telegram phase of the notifier cycle. |
 | `TELEGRAM_BOT_TOKEN_FILE` | str | empty | Absolute path to a file holding only the bot token. It must be a regular file (not a symlink), not group-writable and not accessible by others, e.g. `root:raid-monitor 0640`. The token is never read from the environment, `.env`, or Git. |
 | `TELEGRAM_CHAT_ID` | str | empty | Numeric id of the private channel, e.g. `-1001234567890`. |
@@ -590,6 +591,7 @@ red, and SMTP continues normally.
 | Event | When |
 | --- | --- |
 | Critical `vd_state` (`Dgrd`, `Pdgd`, `OfLn`, `Failed`), `pd_state` (`Failed`, `Missing`, `Offln`), `media_errors`, `predictive_failures`, `smart_alert`, `cv_state`, `temperature`, `controller_temperature` | Immediately |
+| Critical `controller_firmware_alert` | Once per eligible batch. Same device and code have a 60-minute window, with immediate severity escalation. |
 | Critical `system` (`Monitoring stale`: collection has failed persistently, RAID state unknown) | Immediately |
 | Warning `temperature`, `controller_temperature` | After `TELEGRAM_WARNING_CONFIRM_MINUTES`, with fresh readings confirming the same disk and active temperature state; a newer clear/escalation cancels it |
 | Everything else (info, other warnings, `disk_space`) | Never |
@@ -600,7 +602,7 @@ warning's confirmation deadline. For example, controller readings oscillating be
 
 A single failed collection is a `warning` event and is not sent on either channel.
 
-One incident produces one message: the same category, object, severity, and state (or
+For snapshot incidents, the same category, object, severity, and state (or
 failure flag such as `replacement_required` / `present`) is not repeated within 24 hours,
 while a worse state, a different failure, or a replacement disk in the same slot (compared
 by serial number) is a new message. Recovery ends an incident, so a subsequent recurrence
