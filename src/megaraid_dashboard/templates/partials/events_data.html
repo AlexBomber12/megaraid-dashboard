@@ -9,6 +9,7 @@
     <li class="timeline__item events-timeline__item" id="event-{{ event.id }}" data-event-id="{{ event.id }}">
       <div class="timeline__body">
         <div class="events-timeline__meta">
+          <span class="timeline__category">Dashboard</span>
           {{ event_severity(event.severity, icons) }}
           <span class="timeline__category" data-category="{{ event.category }}">{{ event.category_label }}</span>
           {% if event.show_subject %}<span class="events-timeline__subject">{{ event.subject }}</span>{% endif %}

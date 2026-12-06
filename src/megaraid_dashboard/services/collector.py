@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
 from megaraid_dashboard.config import Settings
+from megaraid_dashboard.services.controller_clock import clock_basis
 from megaraid_dashboard.services.drive_actions import (
     parse_consistency_check_status,
     parse_patrol_read_status,
@@ -27,6 +29,7 @@ from megaraid_dashboard.storcli.parser import validate_complete_inventory
 
 async def collect_storcli_snapshot(*, settings: Settings) -> tuple[StorcliSnapshot, dict[str, Any]]:
     controller_payload = await _run(settings, "/c0 show all")
+    observed_at = datetime.now(UTC)
     virtual_drives_payload = await _run(settings, "/c0/vall show all")
     physical_drives_payload = await _run(settings, "/c0/eall/sall show all")
 
@@ -80,6 +83,14 @@ async def collect_storcli_snapshot(*, settings: Settings) -> tuple[StorcliSnapsh
     )
     raw_payload = {
         "controller": controller_payload,
+        "clock_basis": clock_basis(
+            str(
+                controller_payload["Controllers"][0]["Response Data"]["Basics"].get(
+                    "Current Controller Date/Time", ""
+                )
+            ),
+            observed_at,
+        ),
         "virtual_drives": virtual_drives_payload,
         "physical_drives": physical_drives_payload,
         "cachevault": cachevault_payload,

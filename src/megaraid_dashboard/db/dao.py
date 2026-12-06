@@ -40,6 +40,7 @@ def insert_snapshot(
     operation_state = {
         key: raw_payload[key]
         for key in (
+            "clock_basis",
             "patrol_read",
             "consistency_check",
             "physical_drive_positions",

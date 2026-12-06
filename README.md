@@ -75,10 +75,17 @@ The local development UI is served at <http://127.0.0.1:8090/>.
 
 ### Events
 
-Open **Events → Dashboard** for the dashboard's detected events, filters and live updates.
-Choose **Controller** to read up to 1,000 recent firmware events. Each page lists up to 50 occurrences in controller order. Page 1 follows new entries, and older pages retain their starting window while it is available. Times are
-shown as reported by the controller. While this page is visible and idle, it reads the log again every 30 seconds.
-Returning to the tab also refreshes it. Firmware events are displayed without database import.
+**Events** opens one timeline with **All**, **Dashboard** and **Controller** source filters.
+Each click on **Load Older Events** appends up to 50 entries. Firmware history includes up to
+1,000 recent records. Loading older entries reuses the firmware read already in the browser.
+While the tab is visible, the feed checks for new events every 30 seconds. When reading further
+down, select the new-events notice to reveal arrivals. Dashboard severity and category filters
+select Dashboard records. The Controller source preserves individual sequence numbers.
+
+The collector compares the firmware clock with UTC and the server's local time at inventory
+collection. Comparable timestamps are shown in browser local time. Reboot-relative, ambiguous
+or uncalibrated times retain the original firmware label and follow dated entries in the feed.
+A firmware read failure retains the displayed records and leaves Dashboard history available.
 
 This view requires StorCLI support for `/c0 show events type=latest=1000` on standard output.
 For an existing sudo-based installation, authorize that exact command for the service user

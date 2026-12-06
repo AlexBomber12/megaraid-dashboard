@@ -1,11 +1,37 @@
 {% extends "layouts/base.html" %}
-
+{% from "partials/events_data.html" import event_items, filter_nav, events_query_separator with context %}
 {% block title %}Events - MegaRAID Dashboard{% endblock %}
-
+{% block extra_scripts %}
+  <script defer src="{{ request.url_for('static', path='js/events-feed.js').path }}?v={{ static_asset_version }}"></script>
+{% endblock %}
 {% block content %}
-  <div class="page-stack">
-    {% with render_events_load_more_container=true %}
-      {% include "partials/events_data.html" %}
-    {% endwith %}
+  {% set icons = request.url_for("static", path="icons.svg").path %}
+  {% set filtered = view_model.category_filters or view_model.severity_filters %}
+  {% set source = 'dashboard' if filtered else request.query_params.get('source', 'all') %}
+  {% set cursor = view_model.next_cursor %}
+  <div class="page-stack" id="events-data" data-source="{{ source }}"
+       data-controller-url="{{ request.url_for('controller_log_feed').path }}"
+       data-poll-url="{{ events_partial_filter_state }}{{ events_query_separator(events_partial_filter_state) }}feed=1&amp;filters_revision={{ events_filter_revision }}"
+       {% if cursor %}data-older-url="{{ events_partial_filter_state }}{{ events_query_separator(events_partial_filter_state) }}before_occurred_at={{ cursor.before_occurred_at_iso|urlencode }}&amp;before_id={{ cursor.before_id }}"{% endif %}>
+    <section class="page-title"><h1>Events</h1></section>
+    {% include "partials/event_sources.html" %}
+    {% if source != 'controller' %}{{ filter_nav(quick_filter_chips, severity_filter_chips, category_filter_chips) }}{% endif %}
+    <p data-controller-status role="status" hidden></p>
+    <p data-dashboard-status role="status" hidden></p>
+    <div><button type="button" class="button" data-new-events hidden></button></div>
+    <section class="timeline events-timeline" aria-label="Events timeline">
+      <ol id="events-list" class="timeline__list">
+        {% if source != 'controller' %}{{ event_items(view_model.events, icons) }}{% endif %}
+      </ol>
+    </section>
+    <section class="empty-state" {% if view_model.events or source != 'dashboard' %}hidden{% endif %}>
+      <h2>{{ events_empty_title|default("No events recorded yet.") }}</h2>
+      {% if events_empty_body %}<p>{{ events_empty_body }}</p>{% endif %}
+      {% if events_empty_next_run %}<p>{{ events_empty_next_run }}</p>{% endif %}
+      {% if events_empty_detail %}<p>{{ events_empty_detail }}</p>{% endif %}
+    </section>
+    <div id="events-pagination" class="events-pagination">
+      <button id="events-load-more" type="button" class="button" {% if not cursor or source == 'controller' %}hidden{% endif %}>Load Older Events</button>
+    </div>
   </div>
 {% endblock %}
