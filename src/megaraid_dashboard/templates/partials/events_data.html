@@ -111,16 +111,6 @@
   >
     <section class="page-title">
       <h1>Events</h1>
-      {% if view_model.controller_label or view_model.latest_captured_at is not none %}
-        <p>
-          {{ view_model.controller_label }}
-          {% if view_model.latest_captured_at is not none %}
-            &middot; Observed
-            <noscript>{{ view_model.latest_captured_at | iso_utc }} UTC</noscript>
-            <time datetime="{{ view_model.latest_captured_at | iso_utc }}" data-local-time hidden>{{ view_model.latest_captured_at | iso_utc }} UTC</time>
-          {% endif %}
-        </p>
-      {% endif %}
     </section>
 
     {% include "partials/event_sources.html" %}
