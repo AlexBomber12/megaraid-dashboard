@@ -226,3 +226,48 @@ class _RequestStub:
     def url_for(self, name: str) -> _Url:
         assert name == "controller_detail"
         return _Url(path="/controller")
+
+
+@pytest.mark.parametrize("store_raw", [False, True])
+@pytest.mark.parametrize(
+    ("source", "command_status", "rows", "expected"),
+    [
+        ("controller", "Success", [{"Model": "iBBU-09", "State": "Optimal"}], "Optimal"),
+        ("bbu", "Success", [{"State": "Failed"}], "Failed"),
+        ("controller", "Failure", [{"State": "Optimal"}], "Unknown"),
+        ("controller", "Success", [{"State": "-"}], "Unknown"),
+        ("controller", "Success", [], "Unknown"),
+        ("controller", "Success", [{"State": "Optimal"}, {"State": "Failed"}], "Unknown"),
+    ],
+)
+def test_overview_displays_battery_observation(
+    sample_snapshot: StorcliSnapshot,
+    store_raw: bool,
+    source: str,
+    command_status: str,
+    rows: list[dict[str, str]],
+    expected: str,
+) -> None:
+    controller = sample_snapshot.controller.model_copy(
+        update={"cv_present": False, "bbu_present": True}
+    )
+    snapshot = sample_snapshot.model_copy(update={"controller": controller, "cachevault": None})
+    raw = {
+        source: {
+            "Controllers": [
+                {"Command Status": {"Status": command_status}, "Response Data": {"BBU_Info": rows}}
+            ]
+        }
+    }
+    app = create_app()
+    with TestClient(app, headers=TEST_AUTH_HEADER) as client:
+        with app.state.session_factory() as session:
+            insert_snapshot(session, snapshot, store_raw=store_raw, raw_payload=raw)
+            session.commit()
+        response = client.get("/")
+    assert response.status_code == 200
+    assert (
+        '<span class="metric-label">BBU</span> <span class="metric-value">' + expected + "</span>"
+        in " ".join(response.text.split())
+    )
+    assert '<span class="metric-label">CacheVault</span>' not in response.text

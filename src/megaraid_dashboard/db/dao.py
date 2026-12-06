@@ -24,6 +24,7 @@ from megaraid_dashboard.db.models import (
     VirtualDriveSnapshot,
 )
 from megaraid_dashboard.storcli import StorcliSnapshot
+from megaraid_dashboard.storcli.parser import reported_bbu_state
 
 TELEGRAM_CHANNEL = "telegram"
 
@@ -46,6 +47,8 @@ def insert_snapshot(
         )
         if raw_payload is not None and raw_payload.get(key) is not None
     }
+    if not store_raw and (state := reported_bbu_state(raw_payload or {})) is not None:
+        operation_state["bbu_state"] = state
     controller_snapshot = ControllerSnapshot(
         captured_at=_require_aware_utc(snapshot.captured_at),
         model_name=controller.model_name,

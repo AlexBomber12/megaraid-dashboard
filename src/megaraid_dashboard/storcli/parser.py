@@ -7,7 +7,11 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from megaraid_dashboard.storcli.exceptions import StorcliCommandFailed, StorcliParseError
+from megaraid_dashboard.storcli.exceptions import (
+    StorcliCommandFailed,
+    StorcliError,
+    StorcliParseError,
+)
 from megaraid_dashboard.storcli.models import (
     BbuInfo,
     CacheVault,
@@ -402,6 +406,23 @@ def _foreign_config_digest(
     if not dg_tokens:
         return base
     return f"{base}-[{','.join(dg_tokens)}]"
+
+
+def reported_bbu_state(raw: dict[str, Any]) -> str | None:
+    """Read the single battery summary row from a successful controller or BBU query."""
+    for source in ("controller", "bbu"):
+        payload = raw.get(source)
+        if not isinstance(payload, dict):
+            continue
+        try:
+            controller = _ensure_inventory_success(payload)
+            rows = _response_data(controller).get("BBU_Info")
+        except StorcliError:
+            continue
+        match rows:
+            case [{"State": str(state)}] if state.strip() not in {"", "-", "N/A"}:
+                return state.strip()
+    return None
 
 
 def parse_bbu(payload: dict[str, Any]) -> BbuInfo | None:
