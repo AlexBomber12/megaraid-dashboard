@@ -5,13 +5,18 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from megaraid_dashboard.db.dao import get_state, set_maintenance_state
+from megaraid_dashboard.db.dao import (
+    get_state,
+    insert_snapshot,
+    record_event,
+    set_maintenance_state,
+)
 from megaraid_dashboard.db.models import Event
 from megaraid_dashboard.services.controller_log import ControllerLogReader
 from megaraid_dashboard.services.firmware_alerts import record_firmware_events
 from megaraid_dashboard.services.notifier import run_notifier_cycle
 from megaraid_dashboard.services.telegram_notifier import run_telegram_cycle
-from megaraid_dashboard.storcli import StorcliError
+from megaraid_dashboard.storcli import StorcliError, StorcliSnapshot
 from megaraid_dashboard.storcli.event_log import ControllerEvent, parse_event_log
 from tests.test_services.test_telegram_notifier import FakeSender, FakeSmtp, _settings
 
@@ -57,7 +62,7 @@ def test_cursor_reset_rollback_and_invalid_sample(session: Session) -> None:
     assert get_state(session, "controller_log_alert_seq") == "0"
 
 
-def test_point_delivery_and_suppression(session: Session) -> None:
+def test_point_delivery_and_suppression(session: Session, sample_snapshot: StorcliSnapshot) -> None:
     now = datetime.now(UTC)
     settings = _settings(dashboard_public_url="https://raid.example/prefix/")
     smtp, telegram = FakeSmtp(), FakeSender()
@@ -86,12 +91,36 @@ def test_point_delivery_and_suppression(session: Session) -> None:
         session, active=True, expires_at=now + timedelta(hours=1), started_by="operator"
     )
     session.commit()
-    assert deliver(2) == (0, 1)
+    assert deliver(2) == (0, 0)
+    insert_snapshot(session, sample_snapshot.model_copy(update={"captured_at": now}))
+    failure = record_event(
+        session,
+        severity="warning",
+        outcome="problem",
+        category="system",
+        subject="Controller",
+        summary="Collection failed: timeout",
+    )
+    failure.occurred_at = now + timedelta(minutes=1)
+    session.commit()
+    assert deliver(4) == (0, 0)
+    insert_snapshot(
+        session, sample_snapshot.model_copy(update={"captured_at": now + timedelta(minutes=5)})
+    )
+    session.commit()
+    assert deliver(6) == (0, 1)
     assert "3. failure 103 (№0x67)" in telegram.sent[0]
     assert "https://raid.example/prefix/events?source=controller" in telegram.sent[0]
     ingest(row(104, 3))
-    assert deliver(3) == (0, 0)
-    assert len(list(session.scalars(select(Event)))) == 2
+    assert deliver(7) == (0, 0)
+    assert (
+        len(
+            list(
+                session.scalars(select(Event).where(Event.category == "controller_firmware_alert"))
+            )
+        )
+        == 2
+    )
     assert deliver(1500) == (1, 0)
     assert deliver(3000) == (0, 0)
     ingest(row(105, 4), row(106, device="sas:def"), row(107, code="0xaa"), row(108, 3))
