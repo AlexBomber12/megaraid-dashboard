@@ -244,7 +244,7 @@ def test_alert_status_pending_count_uses_warning_cell(
         response = client.get("/")
 
     assert response.status_code == 200
-    assert 'class="activity-item-v2"' in response.text
+    assert 'class="activity-item-v2 events-timeline__item--' in response.text
     assert "status-badge--critical" in response.text
     assert "pending" not in response.text.lower()
 
@@ -260,7 +260,7 @@ def test_alert_status_last_sent_has_noscript_utc_fallback(
         response = client.get("/")
 
     assert response.status_code == 200
-    assert 'class="activity-item-v2"' in response.text
+    assert 'class="activity-item-v2 events-timeline__item--' in response.text
     assert 'datetime="2026-04-25T12:05:00Z" title="2026-04-25T12:05:00Z UTC"' in response.text
 
 
@@ -290,7 +290,7 @@ def test_overview_renders_recent_activity_timeline_with_links(
     assert '<section class="activity-v2"' in response.text
     assert "Drive state changed" in response.text
     assert "CacheVault state changed" in response.text
-    assert response.text.count('class="activity-item-v2"') == 2
+    assert response.text.count('class="activity-item-v2 events-timeline__item--') == 2
     assert 'datetime="2026-04-25T12:02:00Z" title="2026-04-25T12:02:00Z UTC"' in response.text
     assert "/events" in _anchor_hrefs(response.text)
 
