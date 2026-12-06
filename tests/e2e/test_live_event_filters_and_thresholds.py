@@ -51,6 +51,7 @@ def test_excluded_event_updates_categories_and_quiet_poll_preserves_navigation(
     page = authenticated_page
     page.clock.install()
     page.goto(live_server + "/events?" + query)
+    page.wait_for_function("!document.querySelector('#events-load-more').disabled")
     filters = page.locator("#events-filters")
     expect(filters).not_to_contain_text("SMART Alert")
     _event(app, "smart_alert", "critical", "excluded-new-event", now + timedelta(seconds=1))
@@ -61,6 +62,7 @@ def test_excluded_event_updates_categories_and_quiet_poll_preserves_navigation(
     expect(page.get_by_text("excluded-new-event", exact=True)).to_have_count(0)
     poll_url = update.value.url
     assert all(part in poll_url for part in query.split("&"))
+    expect(page.locator("#events-load-more")).to_be_enabled()
     page.evaluate("window.currentEventFilters = document.getElementById('events-filters')")
     with page.expect_response(lambda response: "/partials/events?" in response.url) as quiet:
         page.clock.run_for(30_001)
