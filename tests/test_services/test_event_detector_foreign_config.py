@@ -84,6 +84,7 @@ def test_foreign_config_clearing_emits_info_event() -> None:
     assert len(foreign_events) == 1
     event = foreign_events[0]
     assert event.severity == "info"
+    assert event.outcome == "resolved"
     assert event.summary == "Foreign configuration cleared"
 
 

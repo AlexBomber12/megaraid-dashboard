@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Unified event levels, explicit recoveries and firmware severity filtering. Schema revision 0010 requires a separate migration rollout.
+
+
 ## Production checkpoint — 2026-11-08 (#154-155)
 
 Installed `8da1a9369342212767c49af190e2e513aae988d7` (#155), from #153 / `211dfb2`,

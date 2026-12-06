@@ -6,6 +6,10 @@
   const empty = root.querySelector(".empty-state");
   const dashboard = root.dataset.source !== "controller";
   const firmware = root.dataset.source !== "dashboard";
+  const params = new URLSearchParams(location.search);
+  const severities = params.getAll("severity");
+  const undatedOnly = params.get("undated") === "1";
+  const undatedLink = root.querySelector("[data-undated-link]");
   const rows = new Map();
   const shown = new Set();
   const pending = new Set();
@@ -39,13 +43,17 @@
 
   function controllerRow(event, rank) {
     const node = document.createElement("li");
-    node.className = "timeline__item events-timeline__item";
+    node.className = "timeline__item events-timeline__item events-timeline__item--" + event.level;
     node.dataset.sequence = event.sequence;
     const body = document.createElement("div");
     body.className = "timeline__body";
     const meta = document.createElement("div");
     meta.className = "events-timeline__meta";
-    meta.append(span("timeline__category", "Controller"), span("events-timeline__subject", event.code + " · " + event.sequence));
+    const sequence = span("events-timeline__sequence", "#" + event.sequence);
+    sequence.title = event.code;
+    meta.append(root.querySelector('[data-event-level="' + event.level + '"]').content.cloneNode(true),
+      span("events-timeline__category", event.category_label),
+      root.querySelector("[data-controller-tag]").content.cloneNode(true), sequence);
     body.append(meta, span("timeline__message", event.description));
     const time = span("timeline__time", event.time + " · Controller time");
     if (event.occurred_at) {
@@ -126,7 +134,15 @@
   }
 
   async function pollFirmware(initial) {
-    const records = await (await response(root.dataset.controllerUrl)).json();
+    const allRecords = await (await response(root.dataset.controllerUrl)).json();
+    const eligible = allRecords.filter(event =>
+      event.level !== "debug" && (event.level !== "progress" || params.get("progress") === "1") &&
+      (!severities.length || severities.includes(event.level)));
+    const important = eligible.filter(event =>
+      !event.occurred_at && ["critical", "warning"].includes(event.level));
+    const records = undatedOnly ? important : eligible;
+    undatedLink.hidden = undatedOnly || !important.length;
+    undatedLink.textContent = important.length + " important controller events without a comparable time";
     let newer = firmwareLoaded && !initial;
     const common = records.findIndex(event => rows.has("c:" + event.sequence));
     const topRank = common < 0 ? highestFirmwareRank + records.length :
@@ -144,6 +160,16 @@
         recalibrated = true;
       }
     });
+    if (undatedOnly) {
+      for (const event of eligible) {
+        const key = "c:" + event.sequence;
+        if (event.occurred_at && rows.delete(key)) {
+          shown.delete(key);
+          pending.delete(key);
+          recalibrated = true;
+        }
+      }
+    }
     if (recalibrated) {
       // Keep rows the reader already loaded and admit previously undated events
       // that now fall within that portion of the timeline.
@@ -156,7 +182,7 @@
       list.replaceChildren();
       shown.clear();
       insert(Array.from(visible, k => rows.get(k)));
-      if (key && window.scrollY > 48) window.scrollBy(0, rows.get(key).node.getBoundingClientRect().top - offset);
+      if (key && rows.has(key) && window.scrollY > 48) window.scrollBy(0, rows.get(key).node.getBoundingClientRect().top - offset);
     }
     if (!initial && !firmwareLoaded) {
       // Recovery of a previously unavailable source is a first page, not 1000 new events.

@@ -107,8 +107,7 @@ Every fact appears once per screen, where it is acted on. Healthy is quiet; prob
   icon. The single summary states (controller card, Health Snapshot grade, summary chips)
   keep green as the one reassurance.
 - Event importance (Info / Warning / Critical) is an icon and a word, never a status pill.
-  Pills are reserved for the Healthy / Attention / Critical / Unknown assessment. Info uses
-  the info colour, never the optimal green. Category names are display labels; stored
+  Pills are reserved for the Healthy / Attention / Critical / Unknown assessment. Event colour encodes importance only. The source tag is neutral. Category names are display labels; stored
   categories and filter query values are unchanged. Only categories with events, or a
   selected one, are offered as filters. A subject the message already names is omitted.
 - A health card says a sentence only for a fault: the grade already says Healthy. The
@@ -141,3 +140,16 @@ The opaque revision is presentation metadata, not an authorization token.
 Temperature threshold labels reserve their measured text boxes, with spacing and plot
 bounds applied together. Browser tests cover close thresholds near both plot edges on
 desktop and narrow views; instance counts alone do not prove that labels remain legible.
+
+### Event levels
+
+| Level | Colour | Icon | Left stripe |
+| --- | --- | --- | --- |
+| Critical | Critical red | x-circle | Yes, tinted row |
+| Warning | Warning amber | alert-triangle | Yes, tinted row |
+| Resolved | Optimal green | check-circle | Yes |
+| Operator | Accent | user | Yes |
+| Info | Muted grey | info | No |
+| Progress | Muted grey | activity | No |
+| Debug | Muted grey | activity | No |
+| Unknown | Unknown | help-circle | No |

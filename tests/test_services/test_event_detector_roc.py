@@ -47,6 +47,9 @@ def test_roc_temperature_threshold_transitions(
     )
 
     assert [(event.severity, event.summary) for event in events] == expected
+    assert all(
+        event.outcome == ("resolved" if event.severity == "info" else "problem") for event in events
+    )
     assert all(event.category == "controller_temperature" for event in events)
 
 

@@ -27,6 +27,7 @@ def record_operator_action(
         msg = "occurred_at must be a timezone-aware UTC datetime"
         raise ValueError(msg)
     event = Event(
+        outcome="change",
         category=category,
         severity="info",
         subject="Operator action",

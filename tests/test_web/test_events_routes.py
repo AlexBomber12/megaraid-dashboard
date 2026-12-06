@@ -584,7 +584,14 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         assert result.status_code == 200
         read.assert_not_called()
         result = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
-        assert result.json() == [{**row.model_dump(), "occurred_at": None}]
+        assert result.json() == [
+            {
+                **row.model_dump(exclude={"locale"}),
+                "level": "unknown",
+                "category_label": "Controller Log",
+                "occurred_at": None,
+            }
+        ]
         assert result.headers["cache-control"] == "no-store"
         assert client.get("/partials/controller-log", headers=TEST_AUTH_HEADER).json() == []
         failure = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)

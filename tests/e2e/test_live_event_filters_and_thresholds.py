@@ -66,7 +66,12 @@ def test_excluded_event_updates_categories_and_quiet_poll_preserves_navigation(
         page.clock.run_for(30_001)
     assert 'id="events-filters"' not in quiet.value.text()
     assert page.evaluate("window.currentEventFilters === document.getElementById('events-filters')")
-    assert fake_storcli.calls == []
+    if "category=" in query:
+        assert fake_storcli.calls == []
+    else:
+        assert fake_storcli.calls and all(
+            call == ["/c0", "show", "events", "type=latest=1000"] for call in fake_storcli.calls
+        )
 
 
 @pytest.mark.parametrize("width", [1440, 390])

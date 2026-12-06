@@ -79,8 +79,8 @@ The local development UI is served at <http://127.0.0.1:8090/>.
 Each click on **Load Older Events** appends up to 50 entries. Firmware history includes up to
 1,000 recent records. Loading older entries reuses the firmware read already in the browser.
 While the tab is visible, the feed checks for new events every 30 seconds. When reading further
-down, select the new-events notice to reveal arrivals. Dashboard severity and category filters
-select Dashboard records. The Controller source preserves individual sequence numbers.
+down, select the new-events notice to reveal arrivals. Severity filters apply across sources. A Dashboard category selects Dashboard records.
+Show progress includes firmware progress entries; debug entries stay hidden. An important-events link filters the same list to undated critical and warning records. The Controller source preserves individual sequence numbers.
 
 The collector compares the firmware clock with UTC and the server's local time at inventory
 collection. Comparable timestamps are shown in browser local time. Reboot-relative, ambiguous

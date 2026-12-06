@@ -115,6 +115,7 @@ from megaraid_dashboard.services.drive_history import (
     load_drive_error_series,
     load_drive_temperature_series,
 )
+from megaraid_dashboard.services.event_levels import firmware_category, firmware_level
 from megaraid_dashboard.services.events import (
     EVENTS_PAGE_SIZE,
     EventsFragmentViewModel,
@@ -2082,6 +2083,7 @@ def _record_rebuild_progress_observed_once_sync(
                 severity="info",
                 category="system",
                 subject="Controller",
+                outcome="change",
                 summary=f"rebuild progress observed drive {enclosure_id}:{slot_id}",
                 after={"percent_complete": percent_complete, "state": state},
             )
@@ -3347,6 +3349,7 @@ def _record_consistency_check_inconsistency_state_sync(
                     severity="warning",
                     category="consistency_check_inconsistency",
                     subject="Controller",
+                    outcome="problem",
                     summary=detected_summary,
                     after=_consistency_check_response_body(status),
                 )
@@ -3358,6 +3361,7 @@ def _record_consistency_check_inconsistency_state_sync(
                 severity="info",
                 category="consistency_check_inconsistency",
                 subject="Controller",
+                outcome="resolved",
                 summary=resolved_summary,
                 after=_consistency_check_response_body(status),
             )
@@ -4032,6 +4036,9 @@ def controller_log_feed(request: Request) -> JSONResponse:
     return JSONResponse(
         [
             {
+                "event_class": r.event_class,
+                "level": firmware_level(r.event_class),
+                "category_label": firmware_category(r.locale),
                 "sequence": r.sequence,
                 "time": r.time,
                 "code": r.code,
@@ -4070,7 +4077,7 @@ def events(
         )
 
     categories, severities = _event_filter_values(request)
-    if source == "controller":
+    if source == "controller" and not categories:
         return TEMPLATES.TemplateResponse(
             request=request,
             name="pages/events.html",
@@ -4079,6 +4086,9 @@ def events(
                 "system_health": _load_system_health(request),
                 "static_asset_version": _static_asset_version(),
                 "current_utc_label": _current_utc_label(),
+                **_events_filter_context(
+                    request=request, categories=categories, severities=severities
+                ),
                 "view_model": EventsFragmentViewModel(
                     events=(), next_cursor=None, is_first_page=True
                 ),
@@ -4655,8 +4665,12 @@ def _events_query_path(
     query_items.extend(("severity", severity) for severity in severities)
     query_items.extend(("category", category) for category in categories)
     query_items.extend(extra)
-    if request.query_params.get("source") == "dashboard":
-        query_items.append(("source", "dashboard"))
+    source = request.query_params.get("source")
+    if source in {"controller", "dashboard"} and not categories:
+        query_items.append(("source", source))
+    for flag in ("progress", "undated"):
+        if request.query_params.get(flag) == "1":
+            query_items.append((flag, "1"))
     path = str(request.url_for(route_name).path)
     if not query_items:
         return path

@@ -9,6 +9,7 @@
     "<a class=\"drive-nav__link\" aria-label=\"Next drive\" {% if view_model.next_drive_url %}href=\"{{ view_model.next_drive_url }}\"{% else %}aria-disabled=\"true\"{% endif %}>"
   ],
   "src/megaraid_dashboard/templates/pages/events.html": [
+    "<a data-undated-link hidden href=\"?{{ request.url.remove_query_params(['category']).include_query_params(source='controller', undated=1).query }}\">",
     "<button type=\"button\" class=\"button\" data-new-events hidden>",
     "<button id=\"events-load-more\" type=\"button\" class=\"button\" {% if not cursor or source == 'controller' %}hidden{% endif %}>"
   ],
@@ -119,7 +120,8 @@
     "<a class=\"drive-tile-v2 drive-tile-v2--{{ tile.tile_severity }}\" data-physical-slot=\"{{ tile.slot_label }}\" href=\"{{ root_path }}{{ tile.detail_url }}\" >"
   ],
   "src/megaraid_dashboard/templates/partials/event_sources.html": [
-    "<a class=\"filter-chip{% if source == value %} filter-chip--active{% endif %}\" href=\"{{ request.url_for('events').path }}{% if value != 'all' %}?source={{ value }}{% endif %}\"{% if source == value %} aria-current=\"page\"{% endif %}>"
+    "<a class=\"filter-chip{% if source == value %} filter-chip--active{% endif %}\" href=\"{{ request.url_for('events').path }}{% set target = request.url.remove_query_params(['source','category','undated']) %}{% if value != 'all' %}{% set target = target.include_query_params(source=value) %}{% endif %}{% if target.query %}?{{ target.query }}{% endif %}\"{% if source == value %} aria-current=\"page\"{% endif %}>",
+    "<a class=\"filter-chip{% if progress %} filter-chip--active{% endif %}\" aria-pressed=\"{{ 'true' if progress else 'false' }}\" href=\"?{{ (request.url.remove_query_params('progress') if progress else request.url.include_query_params(progress=1)).query }}\">"
   ],
   "src/megaraid_dashboard/templates/partials/events_data.html": [
     "<button id=\"events-load-more\" class=\"button\" type=\"button\" hx-get=\"{{ events_partial_filter_state }}{{ events_query_separator(events_partial_filter_state) }}before_occurred_at={{ cursor.before_occurred_at_iso | urlencode }}&before_id={{ cursor.before_id }}\" hx-target=\"#events-list\" hx-swap=\"beforeend\" >",

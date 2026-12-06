@@ -141,6 +141,7 @@ def record_event(
     category: str,
     subject: str,
     summary: str,
+    outcome: str = "change",
     before: dict[str, Any] | None = None,
     after: dict[str, Any] | None = None,
 ) -> Event:
@@ -150,6 +151,7 @@ def record_event(
         category=category,
         subject=subject,
         summary=summary,
+        outcome=outcome,
         before_json=before,
         after_json=after,
     )

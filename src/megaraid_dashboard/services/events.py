@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from megaraid_dashboard.db.models import ControllerSnapshot, Event
+from megaraid_dashboard.services.event_levels import dashboard_level
 
 EVENTS_PAGE_SIZE = 50
 _CONTROLLER_LABEL = "LSI MegaRAID SAS9270CV-8i"
@@ -66,6 +67,7 @@ class EventRow:
     subject: str
     summary: str
     operator_username: str | None = None
+    level: str = "unknown"
 
     @property
     def severity_label(self) -> str:
@@ -260,6 +262,9 @@ def _event_row(event: Event) -> EventRow:
         category=event.category,
         subject=event.subject,
         summary=event.summary,
+        level=dashboard_level(
+            event.severity, event.outcome, event.category, event.operator_username
+        ),
         operator_username=event.operator_username,
     )
 

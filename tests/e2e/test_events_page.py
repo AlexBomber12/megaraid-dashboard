@@ -385,3 +385,115 @@ def test_first_controller_recovery_only_announces_firmware(
     page.get_by_role("button", name="1 new event", exact=True).click()
     expect(page.locator("li[data-sequence]")).to_have_text(re.compile("Recovered"))
     expect(page.locator("li[data-event-id]")).to_have_count(100)
+
+
+def test_unified_event_levels(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import os
+    from pathlib import Path
+
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    samples = [
+        (4, "Controller requires attention"),
+        (1, "Drive command timeout"),
+        (0, "Driver loaded"),
+        (-1, "Patrol read progress"),
+        (-2, "Debug detail"),
+        (None, "Unclassified event"),
+    ]
+    records = [
+        ControllerEvent(
+            sequence=hex(200 - i),
+            time="12 s after controller reboot",
+            code="0x10",
+            description=message,
+            event_class=level,
+            locale=2,
+        )
+        for i, (level, message) in enumerate(samples)
+    ]
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    engine = get_engine(snapshot_with_drives)
+    with get_sessionmaker(engine)() as session, session.begin():
+        for category, outcome, message in [
+            ("temperature", "resolved", "Drive temperature back to normal"),
+            ("operator_action", "change", "Controller alarm silenced"),
+            ("system", "change", "Collection started"),
+        ]:
+            session.add(
+                Event(
+                    occurred_at=datetime.now(UTC),
+                    severity="info",
+                    category=category,
+                    subject="Controller",
+                    summary=message,
+                    outcome=outcome,
+                )
+            )
+    engine.dispose()
+    page = authenticated_page
+    page.goto(live_server + "/events")
+    items = page.locator("#events-list")
+    expect(items.locator("li")).to_have_count(7)
+    for level, token in [
+        ("resolved", "optimal"),
+        ("operator", "accent"),
+        ("critical", "critical"),
+        ("warning", "warning"),
+    ]:
+        row = items.locator(".events-timeline__item--" + level).first
+        assert row.evaluate(
+            """(n, token) => {
+                const s = getComputedStyle(n);
+                const p = document.createElement('span');
+                n.append(p);
+                p.style.color = 'var(--color-'+token+')';
+                const valid = s.borderLeftWidth === '3px' &&
+                              s.borderLeftColor === getComputedStyle(p).color;
+                p.remove();
+                return valid;
+            }""",
+            token,
+        )
+    info = items.locator(".event-severity--info svg").first
+    assert info.evaluate(
+        """n => {
+            const e = document.createElement('span');
+            document.body.append(e);
+            e.style.color = 'var(--color-muted)';
+            const same = getComputedStyle(e).color === getComputedStyle(n).color;
+            e.remove();
+            return same;
+        }"""
+    )
+    expect(items.get_by_text("Debug detail")).to_have_count(0)
+    expect(items.get_by_text("Patrol read progress")).to_have_count(0)
+
+    def capture(name: str, selector: str) -> None:
+        if directory := os.getenv("UI_SCREENSHOT_DIR"):
+            path = Path(directory)
+            path.mkdir(parents=True, exist_ok=True)
+            page.locator(selector).screenshot(path=str(path / (name + ".png")))
+
+    capture("events-all", "#events-data")
+    page.get_by_role("link", name="Show progress").click()
+    expect(items.get_by_text("Patrol read progress")).to_be_visible()
+    page.get_by_role("link", name="Critical", exact=True).click()
+    expect(items.locator("li")).to_have_count(1)
+    expect(items.get_by_text("Controller requires attention")).to_be_visible()
+    page.locator("[data-undated-link]").click()
+    expect(items.locator("li")).to_have_count(1)
+    page.goto(live_server + "/events?source=controller")
+    expect(items.locator("li")).to_have_count(4)
+    capture("events-controller", "#events-data")
+    page.goto(live_server + "/events?source=dashboard")
+    expect(items.locator("li")).to_have_count(3)
+    capture("events-dashboard", "#events-data")
+    page.goto(live_server + "/")
+    expect(page.locator(".activity-item-v2 .event-severity--resolved")).to_be_visible()
+    capture("recent-activity", ".activity-v2")

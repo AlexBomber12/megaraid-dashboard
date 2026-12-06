@@ -17,6 +17,12 @@ class ControllerEvent(BaseModel):
     time: str
     description: str
     code: str
+    event_class: int | None = None
+    locale: int | None = None
+
+
+def _integer(value: str, pattern: str, base: int) -> int | None:
+    return int(value, base) if re.fullmatch(pattern, value) else None
 
 
 def parse_event_log(output: str) -> list[ControllerEvent]:
@@ -29,13 +35,17 @@ def parse_event_log(output: str) -> list[ControllerEvent]:
     if statuses != ["success"]:
         raise StorcliError("StorCLI did not confirm a successful controller log read.")
     records: list[dict[str, str]] = []
+    header = False
     for line in lines:
         key, _, value = line.partition(":")
         if key == "seqNum":
+            header = True
             records.append({"seqNum": value.strip()})
-        elif records and key == "Seconds since last reboot" and value.strip().isdigit():
+        elif key == "Event Data":
+            header = False
+        elif header and key == "Seconds since last reboot" and value.strip().isdigit():
             records[-1]["Time"] = f"{value.strip()} s after controller reboot"
-        elif records and key in {"Time", "Code", "Event Description"}:
+        elif header and key in {"Time", "Code", "Class", "Locale", "Event Description"}:
             records[-1][key] = value.strip()
     if not records and not any(
         re.fullmatch(r"No events(?: found| available)?\.?", line, re.I) for line in lines
@@ -47,6 +57,8 @@ def parse_event_log(output: str) -> list[ControllerEvent]:
             raise StorcliError("StorCLI returned an incomplete event record.")
         events.append(
             ControllerEvent(
+                event_class=_integer(record.get("Class", ""), r"[+-]?[0-9]+", 10),
+                locale=_integer(record.get("Locale", ""), r"0[xX][0-9a-fA-F]+", 16),
                 sequence=record["seqNum"],
                 time=record["Time"],
                 description=record["Event Description"],
