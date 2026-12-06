@@ -63,7 +63,7 @@ def test_main_page_refresh_returns_swap_safe_partial(sample_snapshot: StorcliSna
         '<section class="activity-v2" aria-labelledby="recent-activity-heading">' in response.text
     )
     assert '<h2 id="recent-activity-heading">Recent Activity</h2>' in response.text
-    assert response.text.count('class="activity-item-v2"') == 10
+    assert response.text.count('class="activity-item-v2 events-timeline__item--') == 10
 
 
 def test_main_page_refresh_requires_auth() -> None:

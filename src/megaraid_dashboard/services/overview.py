@@ -32,6 +32,7 @@ from megaraid_dashboard.services.drive_position import physical_slot_label, phys
 from megaraid_dashboard.services.event_detector import (
     virtual_drive_state_severity,
 )
+from megaraid_dashboard.services.event_levels import dashboard_level
 from megaraid_dashboard.services.events import list_recent_events
 from megaraid_dashboard.services.notifier import get_notifier_health
 from megaraid_dashboard.storcli.parser import reported_bbu_state
@@ -77,6 +78,7 @@ class DriveListSummary:
 
 @dataclass(frozen=True)
 class RecentActivityItem:
+    level: str
     category: str
     message: str
     severity: str
@@ -650,6 +652,9 @@ def _load_recent_activity(
     return [
         RecentActivityItem(
             category=event.category,
+            level=dashboard_level(
+                event.severity, event.outcome, event.category, event.operator_username
+            ),
             message=event.summary,
             severity=event.severity,
             severity_icon=_severity_icon(event.severity),

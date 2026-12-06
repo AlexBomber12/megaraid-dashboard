@@ -27,6 +27,7 @@ TEMP_STATE_CRITICAL = "critical"
 
 @dataclass(frozen=True)
 class DetectedEvent:
+    outcome: str
     severity: str
     category: str
     subject: str
@@ -164,6 +165,7 @@ class EventDetector:
         if current_present and not previous_present:
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="warning",
                     category="foreign_config_detected",
                     subject="Controller foreign config",
@@ -183,6 +185,7 @@ class EventDetector:
         elif previous_present and not current_present:
             events.append(
                 DetectedEvent(
+                    outcome="resolved",
                     severity="info",
                     category="foreign_config_detected",
                     subject="Controller foreign config",
@@ -207,6 +210,7 @@ class EventDetector:
         elif not current.controller.cv_present:
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="critical",
                     category="cv_state",
                     subject="CacheVault",
@@ -227,6 +231,7 @@ class EventDetector:
             return []
         return [
             DetectedEvent(
+                outcome="change",
                 severity="info",
                 category="controller_alarm_setting_changed",
                 subject="Controller",
@@ -357,9 +362,11 @@ class EventDetector:
                 continue
             if normalized_state(previous_drive.state) == normalized_state(current_drive.state):
                 continue
+            severity = virtual_drive_state_severity(current_drive.state)
             events.append(
                 DetectedEvent(
-                    severity=virtual_drive_state_severity(current_drive.state),
+                    outcome="resolved" if severity == "info" else "problem",
+                    severity=severity,
                     category="vd_state",
                     subject=f"VD {previous_drive.vd_id}",
                     summary=(
@@ -433,6 +440,7 @@ class EventDetector:
             self._temperature_clears.add(slot_key)
             events.append(
                 DetectedEvent(
+                    outcome="change",
                     severity="info",
                     category="pd_state",
                     subject=_physical_drive_subject(current_drive),
@@ -614,6 +622,7 @@ class EventDetector:
                 before["state"] = previous_cachevault.state
             return [
                 DetectedEvent(
+                    outcome="problem",
                     severity="critical",
                     category="cv_state",
                     subject="CacheVault",
@@ -626,6 +635,7 @@ class EventDetector:
             if not previous.cv_present:
                 events.append(
                     DetectedEvent(
+                        outcome="resolved",
                         severity="info",
                         category="cv_state",
                         subject="CacheVault",
@@ -642,6 +652,9 @@ class EventDetector:
         ):
             events.append(
                 DetectedEvent(
+                    outcome="resolved"
+                    if _cachevault_state_severity(current_cachevault.state) == "info"
+                    else "problem",
                     severity=_cachevault_state_severity(current_cachevault.state),
                     category="cv_state",
                     subject="CacheVault",
@@ -656,6 +669,7 @@ class EventDetector:
         if current_cachevault.replacement_required and not previous_cachevault.replacement_required:
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="critical",
                     category="cv_state",
                     subject="CacheVault",
@@ -679,6 +693,7 @@ class EventDetector:
             )
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="warning",
                     category="cv_state",
                     subject="CacheVault",
@@ -699,6 +714,7 @@ class EventDetector:
         if state_severity != "info":
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity=state_severity,
                     category="cv_state",
                     subject="CacheVault",
@@ -710,6 +726,7 @@ class EventDetector:
         if cachevault.replacement_required:
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="critical",
                     category="cv_state",
                     subject="CacheVault",
@@ -724,6 +741,7 @@ class EventDetector:
         ):
             events.append(
                 DetectedEvent(
+                    outcome="problem",
                     severity="warning",
                     category="cv_state",
                     subject="CacheVault",
@@ -762,6 +780,7 @@ def _new_virtual_drive_event(virtual_drive: VirtualDrive) -> DetectedEvent | Non
     if severity == "info":
         return None
     return DetectedEvent(
+        outcome="problem",
         severity=severity,
         category="vd_state",
         subject=f"VD {virtual_drive.vd_id}",
@@ -779,6 +798,7 @@ def _roc_temperature_event(
     current_temperature: int,
 ) -> DetectedEvent:
     return DetectedEvent(
+        outcome="resolved" if severity == "info" else "problem",
         severity=severity,
         category="controller_temperature",
         subject="Controller",
@@ -792,8 +812,13 @@ def _physical_drive_state_event(
     previous: PhysicalDriveSnapshot,
     current: PhysicalDrive,
 ) -> DetectedEvent:
+    severity = physical_drive_state_severity(previous.state, current.state)
+    recovered = normalized_state(current.state) in {"online", "onln"} and normalized_state(
+        previous.state
+    ) in {"failed", "missing", "offline", "ubad", "ugood", "jbod", "rbld", "rebuild"}
     return DetectedEvent(
-        severity=physical_drive_state_severity(previous.state, current.state),
+        outcome="resolved" if recovered else ("change" if severity == "info" else "problem"),
+        severity=severity,
         category="pd_state",
         subject=_physical_drive_subject(current),
         summary=(
@@ -811,6 +836,7 @@ def _new_physical_drive_events(current: PhysicalDrive) -> list[DetectedEvent]:
     if state_severity != "info":
         events.append(
             DetectedEvent(
+                outcome="problem",
                 severity=state_severity,
                 category="pd_state",
                 subject=_physical_drive_subject(current),
@@ -842,6 +868,7 @@ def _new_counter_events(current: PhysicalDrive) -> list[DetectedEvent]:
             continue
         events.append(
             DetectedEvent(
+                outcome="problem",
                 severity=severity,
                 category=category,
                 subject=_physical_drive_subject(current),
@@ -859,6 +886,7 @@ def _smart_alert_event(
 ) -> DetectedEvent:
     before = None if previous_smart_alert is None else {"smart_alert": previous_smart_alert}
     return DetectedEvent(
+        outcome="problem",
         severity="critical",
         category="smart_alert",
         subject=_physical_drive_subject(current),
@@ -908,6 +936,7 @@ def _counter_events(
             continue
         events.append(
             DetectedEvent(
+                outcome="problem",
                 severity=severity,
                 category=category,
                 subject=_physical_drive_subject(current),
@@ -928,6 +957,7 @@ def _temperature_event(
     after_state: str,
 ) -> DetectedEvent:
     return DetectedEvent(
+        outcome="resolved" if severity == "info" else "problem",
         severity=severity,
         category="temperature",
         subject=_physical_drive_subject(drive),
@@ -964,6 +994,7 @@ def _presence_event(
     if serial is not None:
         after["serial_number"] = serial
     return DetectedEvent(
+        outcome="change" if present else "problem",
         severity="info" if present else "critical",
         category=category,
         subject=subject,

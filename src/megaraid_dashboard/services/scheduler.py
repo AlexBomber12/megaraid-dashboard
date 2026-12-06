@@ -127,6 +127,7 @@ class CollectorService:
                                 severity="info",
                                 category="system",
                                 subject="Controller",
+                                outcome="resolved",
                                 summary="Collection recovered",
                                 before=None,
                                 after={"monitoring_outage": False},
@@ -135,6 +136,7 @@ class CollectorService:
                     for event in events:
                         record_event(
                             session,
+                            outcome=event.outcome,
                             severity=event.severity,
                             category=event.category,
                             subject=event.subject,
@@ -390,6 +392,7 @@ class CollectorService:
                         severity="warning",
                         category="system",
                         subject="Controller",
+                        outcome="problem",
                         summary=f"{_COLLECTION_FAILED_PREFIX} {type(exc).__name__}: {exc}",
                     )
                     stale_summary = self._monitoring_stale_summary(session, failure)
@@ -399,6 +402,7 @@ class CollectorService:
                             severity="critical",
                             category="system",
                             subject="Controller",
+                            outcome="problem",
                             summary=stale_summary,
                             after={"monitoring_outage": True},
                         )

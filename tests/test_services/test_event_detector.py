@@ -334,6 +334,7 @@ def test_temperature_state_machine_uses_hysteresis(session: Session) -> None:
     assert [(event.severity, event.summary) for event in events] == [
         ("info", "Temperature back below critical: 54 C")
     ]
+    assert events[0].outcome == "resolved"
     assert _stored_temp_state(session) == "warning"
 
     assert _detect_and_persist_temperature(session, detector, temperature_celsius=50) == []
@@ -343,6 +344,7 @@ def test_temperature_state_machine_uses_hysteresis(session: Session) -> None:
     assert [(event.severity, event.summary) for event in events] == [
         ("info", "Temperature back to normal: 49 C")
     ]
+    assert events[0].outcome == "resolved"
     assert _stored_temp_state(session) == "ok"
 
 
@@ -918,3 +920,16 @@ def test_known_absence_after_legacy_cv_unknown_health(previous_present: bool) ->
     if events:
         assert events[0].before == {"present": True}
         assert events[0].after == {"present": False}
+
+
+@pytest.mark.parametrize(
+    ("field", "before", "after"),
+    [
+        ("vd_state", "Dgrd", "Optl"),
+        ("pd_state", "Offline", "Onln"),
+        ("cv_state", "Degraded", "Optimal"),
+    ],
+)
+def test_state_recoveries_are_explicit(field: str, before: str, after: str) -> None:
+    result = _detector().detect(_previous(**{field: before}), _current(**{field: after}))
+    assert [event.outcome for event in result] == ["resolved"]

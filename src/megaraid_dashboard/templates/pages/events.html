@@ -6,7 +6,7 @@
 {% endblock %}
 {% block content %}
   {% set icons = request.url_for("static", path="icons.svg").path %}
-  {% set filtered = view_model.category_filters or view_model.severity_filters %}
+  {% set filtered = view_model.category_filters %}
   {% set source = 'dashboard' if filtered else request.query_params.get('source', 'all') %}
   {% set cursor = view_model.next_cursor %}
   <div class="page-stack" id="events-data" data-source="{{ source }}"
@@ -15,7 +15,15 @@
        {% if cursor %}data-older-url="{{ events_partial_filter_state }}{{ events_query_separator(events_partial_filter_state) }}before_occurred_at={{ cursor.before_occurred_at_iso|urlencode }}&amp;before_id={{ cursor.before_id }}"{% endif %}>
     <section class="page-title"><h1>Events</h1></section>
     {% include "partials/event_sources.html" %}
-    {% if source != 'controller' %}{{ filter_nav(quick_filter_chips, severity_filter_chips, category_filter_chips) }}{% endif %}
+    {{ filter_nav(quick_filter_chips if source != 'controller' else [], severity_filter_chips, category_filter_chips if source != 'controller' else []) }}
+    {% from "partials/_health.html" import event_level, event_source %}
+    {% for level in ['critical','warning','resolved','operator','info','progress','debug','unknown'] %}
+      <template data-event-level="{{ level }}">{{ event_level(level, icons) }}</template>
+    {% endfor %}
+    <template data-controller-tag>{{ event_source('Controller', icons) }}</template>
+    {% if source != 'dashboard' %}
+      <a data-undated-link hidden href="?{{ request.url.remove_query_params(['category']).include_query_params(source='controller', undated=1).query }}"></a>
+    {% endif %}
     <p data-controller-status role="status" hidden></p>
     <p data-dashboard-status role="status" hidden></p>
     <div><button type="button" class="button" data-new-events hidden></button></div>

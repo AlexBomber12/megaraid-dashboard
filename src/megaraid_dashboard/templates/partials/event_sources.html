@@ -1,6 +1,11 @@
 <nav class="filter-chips__group" aria-label="Event source">
   {% for value, label in [('all', 'All'), ('dashboard', 'Dashboard'), ('controller', 'Controller')] %}
     <a class="filter-chip{% if source == value %} filter-chip--active{% endif %}"
-       href="{{ request.url_for('events').path }}{% if value != 'all' %}?source={{ value }}{% endif %}"{% if source == value %} aria-current="page"{% endif %}>{{ label }}</a>
+       href="{{ request.url_for('events').path }}{% set target = request.url.remove_query_params(['source','category','undated']) %}{% if value != 'all' %}{% set target = target.include_query_params(source=value) %}{% endif %}{% if target.query %}?{{ target.query }}{% endif %}"{% if source == value %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
+  {% if source != 'dashboard' %}
+    {% set progress = request.query_params.get('progress') == '1' %}
+    <a class="filter-chip{% if progress %} filter-chip--active{% endif %}" aria-pressed="{{ 'true' if progress else 'false' }}"
+       href="?{{ (request.url.remove_query_params('progress') if progress else request.url.include_query_params(progress=1)).query }}">Show progress</a>
+  {% endif %}
 </nav>

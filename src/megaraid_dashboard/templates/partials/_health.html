@@ -41,11 +41,11 @@
   </dl>
 {%- endmacro %}
 
-{#
-  Event importance (Info / Warning / Critical) is not a health grade, so it is an icon and a
-  word, never a status pill. Pills stay reserved for Healthy / Attention / Critical / Unknown.
-#}
-{% macro event_severity(severity, icons) -%}
-  {%- set icon = {'info': 'info', 'warning': 'alert-triangle', 'critical': 'x-circle'}.get(severity, 'help-circle') -%}
-  <span class="event-severity event-severity--{{ severity if severity in ('info', 'warning', 'critical') else 'unknown' }}"><svg class="event-severity__icon" aria-hidden="true"><use href="{{ icons }}#icon-{{ icon }}"/></svg>{{ severity | capitalize }}</span>
+{% macro event_level(level, icons) -%}
+  {% set icon = {'critical':'x-circle', 'warning':'alert-triangle', 'resolved':'check-circle', 'operator':'user', 'info':'info', 'progress':'activity', 'debug':'activity'}.get(level, 'help-circle') %}
+  <span class="event-severity event-severity--{{ level }}"><svg class="event-severity__icon" aria-hidden="true"><use href="{{ icons }}#icon-{{ icon }}"/></svg>{{ level|capitalize }}</span>
+{%- endmacro %}
+
+{% macro event_source(label, icons) -%}
+  <span class="event-source"><svg aria-hidden="true"><use href="{{ icons }}#icon-{{ 'cpu' if label == 'Controller' else 'hard-drive' }}"/></svg>{{ label }}</span>
 {%- endmacro %}

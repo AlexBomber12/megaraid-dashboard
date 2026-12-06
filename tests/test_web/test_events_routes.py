@@ -584,7 +584,14 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         assert result.status_code == 200
         read.assert_not_called()
         result = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
-        assert result.json() == [{**row.model_dump(), "occurred_at": None}]
+        assert result.json() == [
+            {
+                **row.model_dump(exclude={"locale"}),
+                "level": "unknown",
+                "category_label": "Controller Log",
+                "occurred_at": None,
+            }
+        ]
         assert result.headers["cache-control"] == "no-store"
         assert client.get("/partials/controller-log", headers=TEST_AUTH_HEADER).json() == []
         failure = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
@@ -605,3 +612,13 @@ def test_feed_poll_drains_bursts_in_id_order_and_preserves_source() -> None:
         assert "since=50" in first.text
         second = client.get("/partials/events?since=50&feed=1&source=dashboard")
         assert re.findall(r'data-event-id="(\d+)"', second.text) == ["51", "52", "53"]
+
+
+def test_controller_filters_and_flags_survive_severity_links() -> None:
+    with TestClient(create_app(), headers=TEST_AUTH_HEADER) as client:
+        result = client.get("/events?source=controller&progress=1&undated=1")
+        assert result.status_code == 200
+        assert (
+            'href="/events?severity=warning&amp;source=controller&amp;progress=1&amp;undated=1"'
+            in result.text
+        )

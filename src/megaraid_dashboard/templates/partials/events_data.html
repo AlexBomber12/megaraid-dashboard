@@ -1,4 +1,4 @@
-{% from "partials/_health.html" import event_severity %}
+{% from "partials/_health.html" import event_level, event_source %}
 {% set icons = request.url_for('static', path='icons.svg').path %}
 {% macro events_query_separator(path) -%}
   {%- if "?" in path -%}&{%- else -%}?{%- endif -%}
@@ -6,12 +6,12 @@
 
 {% macro event_items(events, icons) -%}
   {% for event in events %}
-    <li class="timeline__item events-timeline__item" id="event-{{ event.id }}" data-event-id="{{ event.id }}">
+    <li class="timeline__item events-timeline__item events-timeline__item--{{ event.level }}" id="event-{{ event.id }}" data-event-id="{{ event.id }}">
       <div class="timeline__body">
         <div class="events-timeline__meta">
-          <span class="timeline__category">Dashboard</span>
-          {{ event_severity(event.severity, icons) }}
-          <span class="timeline__category" data-category="{{ event.category }}">{{ event.category_label }}</span>
+          {{ event_level(event.level, icons) }}
+          <span class="events-timeline__category" data-category="{{ event.category }}">{{ event.category_label }}</span>
+          {{ event_source("Dashboard", icons) }}
           {% if event.show_subject %}<span class="events-timeline__subject">{{ event.subject }}</span>{% endif %}
         </div>
         <span class="timeline__message">

@@ -132,6 +132,7 @@ def test_check_data_partition_free_space_emits_recovery_after_warning(
 
     assert len(events) == 1
     assert events[0].severity == "info"
+    assert events[0].outcome == "resolved"
     assert events[0].summary == "Free space recovered: 800 MB"
 
 

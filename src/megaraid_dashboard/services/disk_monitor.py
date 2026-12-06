@@ -87,6 +87,7 @@ def check_data_partition_free_space(
     return [
         Event(
             occurred_at=now_utc,
+            outcome="resolved" if severity == "info" else "problem",
             severity=severity,
             category=DISK_SPACE_CATEGORY,
             subject=DISK_SPACE_SUBJECT,
