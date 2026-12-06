@@ -271,6 +271,36 @@ def rollout(tmp_path: Path) -> tuple[deploy.Deployment, FakeHost, Path, str]:
     return deploy.Deployment(host, bundle), host, directory, manifest_hash
 
 
+def test_release_accepts_crlf_baseline(rollout: Any) -> None:
+    deployment, _, _, _ = rollout
+    for name in ("alembic.ini", "migrations/env.py"):
+        (deployment.old / name).write_bytes(b"# unchanged\r\n")
+    assert deployment.apply()["state"] == "verified"
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    [
+        ("migrations/extra.py", None, b"added\n"),
+        ("migrations/extra.py", b"removed\n", None),
+        ("migrations/data.bin", b"x\r\n", b"x\n"),
+        ("migrations/env.py", b"one\rtwo", b"one\ntwo"),
+        ("migrations/env.py", b"one\r\n", b"one"),
+        ("alembic.ini", b"old\r\n", b"new\n"),
+    ],
+)
+def test_migration_guard_rejects_other_differences(
+    rollout: Any, name: str, old: bytes | None, new: bytes | None
+) -> None:
+    deployment, host, _, _ = rollout
+    host.install(deployment.bundle, deployment.new)
+    for release, content in ((deployment.old, old), (deployment.new, new)):
+        if content is not None:
+            (release / name).write_bytes(content)
+    with pytest.raises(deploy.DeployError, match="Migration changes"):
+        deployment._same_migrations()
+
+
 def test_release_survives_parent_exit_and_repeat_is_a_noop(rollout: Any) -> None:
     deployment, host, directory, manifest_hash = rollout
     tool = host.paths.releases / "deploy_release.py"
