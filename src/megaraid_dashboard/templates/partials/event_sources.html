@@ -1,0 +1,6 @@
+<nav class="filter-chips__group" aria-label="Event source">
+  {% for label, route, selected in [('Dashboard', 'events', not controller_log|default(false)), ('Controller', 'controller_events', controller_log|default(false))] %}
+    <a class="filter-chip{% if selected %} filter-chip--active{% endif %}"
+       href="{{ request.url_for(route).path }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

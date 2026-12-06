@@ -74,6 +74,7 @@ def test_phase_sudoers_writes_valid_fragment(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert sudoers.read_text() == (
         f"Cmnd_Alias MEGARAID_DASHBOARD_STORCLI = {storcli} /c0 show all J, "
+        f"  {storcli} /c0 show events type=latest=100, "
         f"  {storcli} /c0/vall show all J, "
         f"  {storcli} /c0/eall/sall show all J, "
         f"  {storcli} /c0/cv show all J, "

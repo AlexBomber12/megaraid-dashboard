@@ -123,6 +123,7 @@
       {% endif %}
     </section>
 
+    {% include "partials/event_sources.html" %}
     {{ filter_nav(quick_filter_chips, severity_filter_chips, category_filter_chips) }}
 
     {% if view_model.events %}

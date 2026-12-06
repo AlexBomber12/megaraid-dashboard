@@ -37,7 +37,7 @@ Build a sustainable, maintainable replacement for MSM that survives kernel and O
 # Architecture Rules
 
 - Every `storcli` invocation goes through the dedicated wrapper module in `src/megaraid_dashboard/storcli/`.
-- The wrapper always uses `storcli -J` JSON output and never parses textual tables.
+- Use JSON for all StorCLI calls except the fixed, read-only controller event log command. StorCLI exposes that log as text records. Keep its parser and invocation in the StorCLI module.
 - Outputs are validated into pydantic models.
 - Do not make subprocess calls to `storcli` outside that wrapper.
 - Use SQLAlchemy with Alembic migrations.

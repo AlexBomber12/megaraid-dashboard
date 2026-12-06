@@ -73,6 +73,18 @@ The local development UI is served at <http://127.0.0.1:8090/>.
    a verified horizontal S0-S7 mapping: S0-S3 -> 252:4-7, S4-S7 -> 252:0-3; other
    deployments need their own physical mapping. The duplicate Error Trend sparkline is removed.
 
+### Events
+
+Open **Events → Dashboard** for the dashboard's detected events, filters and live updates.
+Choose **Controller** to read up to 100 recent firmware events in controller order. Times are
+shown as reported by the controller. **Refresh** reads the hardware again. The log is
+displayed on demand and is never imported into the dashboard database.
+
+This view requires StorCLI support for `/c0 show events type=latest=100` on standard output.
+For an existing sudo-based installation, authorize that exact command for the service user
+and configured binary when reviewing the sudoers update. An unsupported CLI or missing
+permission produces an unavailable message. The Dashboard source works independently.
+
 ### Buzzer Control
 
 The controller page exposes three buzzer actions while maintenance mode is enabled:
