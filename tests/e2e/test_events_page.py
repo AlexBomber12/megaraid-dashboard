@@ -353,3 +353,35 @@ def test_feed_reorders_existing_firmware_after_first_clock_calibration(
     expect(items.first).to_have_attribute("data-sequence", "1")
     expect(items.first.locator("time")).to_have_attribute("datetime", "2026-12-06T14:00:35+00:00")
     expect(page.locator("li[data-sequence='1']")).to_have_count(1)
+
+
+def test_first_controller_recovery_only_announces_firmware(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import Mock
+
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+    from megaraid_dashboard.storcli.exceptions import StorcliError
+
+    read = Mock(side_effect=StorcliError("Unavailable"))
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
+    _add_events(snapshot_with_drives, start=0, count=150)
+    page = authenticated_page
+    page.clock.install()
+    page.goto(f"{live_server}/events")
+    expect(page.get_by_text("Controller log unavailable. Retrying.")).to_be_visible()
+    page.get_by_role("button", name="Load Older Events").click()
+    expect(page.locator("li[data-event-id]")).to_have_count(100)
+    read.side_effect = None
+    read.return_value = [
+        ControllerEvent(
+            sequence="1", time="10 s after controller reboot", code="42", description="Recovered"
+        )
+    ]
+    page.clock.fast_forward(30_000)
+    page.get_by_role("button", name="1 new event", exact=True).click()
+    expect(page.locator("li[data-sequence]")).to_have_text(re.compile("Recovered"))
+    expect(page.locator("li[data-event-id]")).to_have_count(100)

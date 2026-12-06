@@ -160,7 +160,7 @@
     }
     if (!initial && !firmwareLoaded) {
       // Recovery of a previously unavailable source is a first page, not 1000 new events.
-      const first = available().slice(0, batch);
+      const first = available().filter(row => row.key.startsWith("c:")).slice(0, batch);
       first.forEach(row => pending.add(row.key));
     }
     firmwareLoaded = true;

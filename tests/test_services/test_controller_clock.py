@@ -24,6 +24,11 @@ def test_controller_clock_calibration_and_unknown_times(monkeypatch: pytest.Monk
         assert controller_event_time(wall, "local") == "2026-12-06T14:00:02+00:00"
         assert controller_event_time("Sun Oct 25 02:30:00 2026", "local") is None
         assert controller_event_time("Sun Mar 29 02:30:00 2026", "local") is None
+        monkeypatch.setenv("TZ", "Europe/London")
+        time.tzset()
+        assert clock_basis("12/06/2026, 14:00:02", now) == "utc_or_local"
+        assert controller_event_time(wall, "utc_or_local") == "2026-12-06T15:00:02+00:00"
+        assert controller_event_time("Wed Jul  1 15:00:02 2026", "utc_or_local") is None
     finally:
         if previous is None:
             monkeypatch.delenv("TZ")

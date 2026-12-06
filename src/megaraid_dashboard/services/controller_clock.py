@@ -8,9 +8,14 @@ def clock_basis(wall: str, observed: datetime) -> str | None:
         clock = datetime.strptime(wall, "%m/%d/%Y, %H:%M:%S")
     except ValueError:
         return None
-    for basis, candidate in (("utc", observed.astimezone(UTC)), ("local", observed.astimezone())):
-        if abs((clock - candidate.replace(tzinfo=None)).total_seconds()) <= 60:
-            return basis
+    utc_matches = abs((clock - observed.astimezone(UTC).replace(tzinfo=None)).total_seconds()) <= 60
+    local_matches = abs((clock - observed.astimezone().replace(tzinfo=None)).total_seconds()) <= 60
+    if utc_matches and local_matches:
+        return "utc_or_local"
+    if utc_matches:
+        return "utc"
+    if local_matches:
+        return "local"
     return None
 
 
@@ -26,5 +31,7 @@ def controller_event_time(value: str, basis: str | None) -> str | None:
     first = wall.astimezone(UTC)
     second = wall.replace(fold=1).astimezone(UTC)
     if first != second or first.astimezone().replace(tzinfo=None) != wall:
+        return None
+    if basis == "utc_or_local" and first != wall.replace(tzinfo=UTC):
         return None
     return first.isoformat()
