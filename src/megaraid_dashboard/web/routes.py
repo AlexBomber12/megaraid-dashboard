@@ -144,7 +144,7 @@ from megaraid_dashboard.storcli import (
     parse_foreign_config,
     run_storcli,
 )
-from megaraid_dashboard.storcli.event_log import ControllerEvent, read_event_log
+from megaraid_dashboard.storcli.event_log import read_event_log
 from megaraid_dashboard.storcli.policy import action_refusal, load_policy, replacement_refusal
 from megaraid_dashboard.storcli.runner import check_storcli_prewrite
 from megaraid_dashboard.storcli.states import normalized_state
@@ -4010,7 +4010,7 @@ def drive_charts(
 
 
 @router.get("/events/controller", name="controller_events")
-def controller_events(request: Request) -> Response:
+def controller_events(request: Request, page: int = 1, anchor: str = "") -> Response:
     settings: Settings = request.app.state.settings
     error = None
     try:
@@ -4018,9 +4018,22 @@ def controller_events(request: Request) -> Response:
     except StorcliError as exc:
         records = []
         error = str(exc)
-    groups: dict[tuple[str, str], list[ControllerEvent]] = {}
-    for event in records:
-        groups.setdefault((event.code, event.description), []).append(event)
+    # Older pages share the first sequence of the browsing window. New firmware
+    # entries can then arrive without shifting records across page boundaries.
+    browsing_history = page > 1
+    expired = False
+    if page > 1 and anchor and records:
+        for index, event in enumerate(records):
+            if event.sequence == anchor:
+                records = records[index:]
+                break
+        else:
+            expired = True
+    page_size = 50
+    total = len(records)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(max(1, page), pages)
+    start = (page - 1) * page_size
     return TEMPLATES.TemplateResponse(
         request=request,
         name="pages/controller_events.html",
@@ -4032,8 +4045,15 @@ def controller_events(request: Request) -> Response:
             "current_utc_label": _current_utc_label(),
             "static_asset_version": _static_asset_version(),
             "system_health": _load_system_health(request),
-            "records": records,
-            "groups": groups.values(),
+            "records": records[start : start + page_size],
+            "anchor": records[0].sequence if records else "",
+            "expired": expired,
+            "browsing_history": browsing_history,
+            "page": page,
+            "pages": pages,
+            "first": start + 1,
+            "last": min(start + page_size, total),
+            "total": total,
             "error": error,
         },
     )

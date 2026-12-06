@@ -76,8 +76,7 @@ The local development UI is served at <http://127.0.0.1:8090/>.
 ### Events
 
 Open **Events → Dashboard** for the dashboard's detected events, filters and live updates.
-Choose **Controller** to read up to 1,000 recent firmware events. The summary groups matching codes and descriptions.
-Expand **Individual events** for every occurrence in controller order. Times are
+Choose **Controller** to read up to 1,000 recent firmware events. Each page lists up to 50 occurrences in controller order. Page 1 follows new entries, and older pages retain their starting window while it is available. Times are
 shown as reported by the controller. While this page is visible and idle, it reads the log again every 30 seconds.
 Returning to the tab also refreshes it. Firmware events are displayed without database import.
 

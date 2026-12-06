@@ -763,6 +763,8 @@ select.input { padding-right: var(--space-8); }
 .timeline__time { color: var(--color-muted); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .event-actor { margin-left: var(--space-2); color: var(--color-muted); font-size: var(--fs-sm); }
 .events-pagination { display: flex; justify-content: center; }
+.controller-log-pages { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.controller-log-pages > * { padding: .375rem .625rem; }
 .events-pagination:empty { display: none; }
 
 /* ---------- Tables ---------- */
