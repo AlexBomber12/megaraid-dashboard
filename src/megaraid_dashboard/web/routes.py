@@ -144,7 +144,7 @@ from megaraid_dashboard.storcli import (
     parse_foreign_config,
     run_storcli,
 )
-from megaraid_dashboard.storcli.event_log import read_event_log
+from megaraid_dashboard.storcli.event_log import ControllerEvent, read_event_log
 from megaraid_dashboard.storcli.policy import action_refusal, load_policy, replacement_refusal
 from megaraid_dashboard.storcli.runner import check_storcli_prewrite
 from megaraid_dashboard.storcli.states import normalized_state
@@ -4018,6 +4018,9 @@ def controller_events(request: Request) -> Response:
     except StorcliError as exc:
         records = []
         error = str(exc)
+    groups: dict[tuple[str, str], list[ControllerEvent]] = {}
+    for event in records:
+        groups.setdefault((event.code, event.description), []).append(event)
     return TEMPLATES.TemplateResponse(
         request=request,
         name="pages/controller_events.html",
@@ -4030,6 +4033,7 @@ def controller_events(request: Request) -> Response:
             "static_asset_version": _static_asset_version(),
             "system_health": _load_system_health(request),
             "records": records,
+            "groups": groups.values(),
             "error": error,
         },
     )

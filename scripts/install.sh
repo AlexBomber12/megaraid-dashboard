@@ -486,7 +486,7 @@ phase_sudoers() {
   install -d -m 0755 "${sudoers_dir}"
   cat >"${sudoers_tmp}" <<EOF
 Cmnd_Alias MEGARAID_DASHBOARD_STORCLI = ${STORCLI_PATH} /c0 show all J, \
-  ${STORCLI_PATH} /c0 show events type=latest=100, \
+  ${STORCLI_PATH} /c0 show events type=latest=1000, \
   ${STORCLI_PATH} /c0/vall show all J, \
   ${STORCLI_PATH} /c0/eall/sall show all J, \
   ${STORCLI_PATH} /c0/cv show all J, \

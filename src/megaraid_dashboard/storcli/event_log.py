@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from megaraid_dashboard.storcli.exceptions import StorcliError
 
-EVENT_LOG_ARGS = ("/c0", "show", "events", "type=latest=100")
+EVENT_LOG_ARGS = ("/c0", "show", "events", "type=latest=1000")
 
 
 class ControllerEvent(BaseModel):

@@ -199,7 +199,7 @@ def test_empty_operator_filter_poll_keeps_events_title_and_reset(
     expect(page.locator("#events-list")).to_contain_text("Unrelated drive event")
 
 
-def test_controller_source_reads_only_on_open_and_refresh(
+def test_controller_source_updates_automatically_and_recovers(
     authenticated_page: Page,
     live_server: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -207,23 +207,31 @@ def test_controller_source_reads_only_on_open_and_refresh(
     from unittest.mock import Mock
 
     from megaraid_dashboard.storcli.event_log import ControllerEvent
+    from megaraid_dashboard.storcli.exceptions import StorcliError
 
     row = ControllerEvent(sequence="42", time="12:30", code="0x10", description="Drive online")
     read = Mock(return_value=[row])
     monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
     page = authenticated_page
+    page.clock.install()
     page.goto(f"{live_server}/events")
     source = page.get_by_role("navigation", name="Event source")
     read.assert_not_called()
     source.get_by_role("link", name="Controller").click()
     expect(page.get_by_role("cell", name="Drive online")).to_be_visible()
-    page.clock.install()
-    page.clock.fast_forward(65000)
     read.assert_called_once()
+    expect(page.get_by_role("link", name="Refresh", exact=True)).to_have_count(0)
+    read.side_effect = StorcliError("Temporary read failure")
+    with page.expect_response(lambda r: r.url.endswith("/events/controller") and r.status == 503):
+        page.clock.fast_forward(30_000)
+    expect(page.locator("[data-live-status]")).to_have_attribute("data-state", "stale")
+    expect(page.get_by_role("cell", name="Drive online")).to_be_visible()
+    read.side_effect = None
     read.return_value = []
-    page.get_by_role("link", name="Refresh", exact=True).click()
+    page.clock.fast_forward(30_000)
     expect(page.get_by_text("No events recorded by the controller.")).to_be_visible()
-    assert read.call_count == 2
+    assert read.call_count == 3
     source.get_by_role("link", name="Dashboard").click()
     expect(page.locator("#events-poller")).to_be_attached()
-    assert read.call_count == 2
+    page.clock.fast_forward(30_000)
+    assert read.call_count == 3

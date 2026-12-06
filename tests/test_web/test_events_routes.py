@@ -565,7 +565,7 @@ def _insert_app_event(
         return _InsertedEvent(id=event.id, occurred_at=event.occurred_at)
 
 
-def test_controller_log_authentication_manual_reads_and_errors() -> None:
+def test_controller_log_authentication_reads_and_errors() -> None:
     from unittest.mock import patch
 
     from megaraid_dashboard.storcli import StorcliError
@@ -575,7 +575,11 @@ def test_controller_log_authentication_manual_reads_and_errors() -> None:
     with (
         patch(
             "megaraid_dashboard.web.routes.read_event_log",
-            side_effect=[[row], [], StorcliError("Read failed")],
+            side_effect=[
+                [row, row.model_copy(update={"sequence": "0x08", "time": "09:09"})],
+                [],
+                StorcliError("Read failed"),
+            ],
         ) as read,
         TestClient(create_app()) as client,
     ):
@@ -585,9 +589,13 @@ def test_controller_log_authentication_manual_reads_and_errors() -> None:
         result = client.get("/events/controller", headers=TEST_AUTH_HEADER)
         assert result.status_code == 200
         assert result.headers["cache-control"] == "no-store"
+        assert "<td>&lt;test&gt;</td><td>2</td>" in result.text
+        assert "Individual events (2)" in result.text
+        assert "0x08" in result.text
         assert "&lt;test&gt;" in result.text
         assert 'id="events-poller"' not in result.text
-        assert 'data-live-refresh="off"' in result.text
+        assert 'id="controller-events"' in result.text
+        assert 'data-live-refresh="off"' not in result.text
         empty = client.get("/events/controller", headers=TEST_AUTH_HEADER)
         assert "No events recorded by the controller" in empty.text
         failure = client.get("/events/controller", headers=TEST_AUTH_HEADER)

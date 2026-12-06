@@ -28,7 +28,7 @@ def test_read_fixed_log_command(sudo: bool) -> None:
         "subprocess.run", return_value=subprocess.CompletedProcess([], 0, SAMPLE.encode())
     ) as run:
         events = read_event_log("/opt/storcli", use_sudo=sudo)
-    argv = ["/opt/storcli", "/c0", "show", "events", "type=latest=100"]
+    argv = ["/opt/storcli", "/c0", "show", "events", "type=latest=1000"]
     run.assert_called_once_with(
         ["sudo", "-n", "--", *argv] if sudo else argv,
         stdin=subprocess.DEVNULL,

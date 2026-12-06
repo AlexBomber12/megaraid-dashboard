@@ -230,7 +230,7 @@ def test_policy_exact_authorization(tmp_path: Path) -> None:
             item.strip().removeprefix(str(binary) + " ")
             for item in alias.split(" = ", 1)[1].split(",")
         }
-        assert allowed == expected | {"/c0 show events type=latest=100"}
+        assert allowed == expected | {"/c0 show events type=latest=1000"}
         assert grant == "megaraid ALL=(root) NOPASSWD: MEGARAID_RO_READS"
         from megaraid_dashboard.storcli.runner import _validate_command
 
@@ -620,7 +620,7 @@ def test_full_policy_and_authorization_only_checks(protected_inventory, tmp_path
     for command in (*rollout.READS, *(item["command"] for item in policy_data()["commands"])):
         _validate_command(command.split())
         assert f"{rollout.STAGED} {command}" in rendered
-    assert f"{rollout.STAGED} /c0 show events type=latest=100" in rendered
+    assert f"{rollout.STAGED} /c0 show events type=latest=1000" in rendered
     checks = rollout.authorization_checks(protected_inventory)
     assert checks.count("sudo -n -l -- ") == len(rollout.AUTHORIZED_READS) + len(
         policy_data()["commands"]
