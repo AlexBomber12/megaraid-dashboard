@@ -384,6 +384,13 @@ def test_operator_pages_render_local_time_markup(
     with TestClient(test_app, headers=TEST_AUTH_HEADER) as client:
         _insert_app_snapshot(test_app, sample_snapshot)
 
+        if path == "/events":
+            _insert_app_event(
+                test_app,
+                occurred_at=sample_snapshot.captured_at,
+                category="pd_state",
+                summary="Drive online",
+            )
         response = client.get(path)
 
     assert response.status_code == 200
