@@ -1,33 +1,47 @@
 # MegaRAID Dashboard
 
-Production checkpoint (2026-11-08): SERVER runs `8da1a93` (#155) after review and green CI.
-Read [current state and verification limits](docs/CURRENT_STATE.md),
-[the operational runbook](docs/RUNBOOK.md) and [the remaining plan](docs/roadmap.md).
-Installer defaults and historical screenshots are not SERVER's current deployment inventory.
+Monitor a Linux server's LSI MegaRAID controller from a browser. The dashboard reads
+Broadcom StorCLI JSON and keeps a local SQLite history. Check which physical bay needs
+attention, inspect a drive's temperature and error counters, or receive hardware alerts
+by email and Telegram. New installations start in read-only mode.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/AlexBomber12/megaraid-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexBomber12/megaraid-dashboard/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/AlexBomber12/megaraid-dashboard?sort=semver)](https://github.com/AlexBomber12/megaraid-dashboard/releases/latest)
 
-MegaRAID Dashboard is a web dashboard and email/Telegram alerter for LSI MegaRAID controllers, JSON-driven via `storcli`, intended as a sustainable replacement for the unmaintained MegaRAID Storage Manager (MSM).
+## Dashboard tour
 
-## Why
+These screenshots show the running application with a sample eight-drive array from
+the project's browser tests. All controller and drive identifiers shown are test data.
 
-MSM has been unmaintained since 2018 and is broken on modern Linux kernels. `storcli` is supported by Broadcom and is stable across kernel and OS upgrades.
+**Overview.** Check the controller, scan the drive bays and see recent activity.
 
-## Hardware Tested
+![Dashboard overview with the controller and eight physical drive bays](docs/images/main-dashboard.png)
 
-- LSI MegaRAID SAS 9270CV-8i (chip SAS 2208)
-- Ubuntu 24.04
-- Kernel 6.8
-- `megaraid_sas` driver
+**Controller.** Inspect controller health, cache protection and active background operations.
 
-## Requirements
+![Controller detail showing health and operating status](docs/images/controller-detail.png)
 
-- Python 3.12
-- `storcli64` in `PATH`
-- MegaRAID controller accessible to the host
-- `sudo` with a whitelist of `storcli` commands when write operations are enabled
+**Physical drive.** Select a bay to identify its enclosure and slot, then inspect the
+drive's health before deciding whether it needs attention.
+
+![Drive detail showing the selected physical bay and drive health](docs/images/drive-detail.png)
+
+## Installation and hardware
+
+Start with the [Ubuntu installation guide](INSTALL.md) for a single-controller host.
+The reference system uses a MegaRAID SAS 9270CV-8i (SAS 2208), Ubuntu 24.04, kernel
+6.8 and the `megaraid_sas` driver. The application requires Python 3.12 or later and
+access to `storcli64`.
+
+Community reports cover other hardware. A NAS owner shared a working Docker setup for
+the [9361-8i](https://github.com/AlexBomber12/megaraid-dashboard/issues/157).
+On the [9286-8e](https://github.com/AlexBomber12/megaraid-dashboard/issues/158), a
+user reports that the overview shows an unknown battery status even though StorCLI
+returns a value. The documented installation path is the native Linux service.
+
+For deployment-specific evidence, see the [production checkpoint](docs/CURRENT_STATE.md),
+[operational runbook](docs/RUNBOOK.md) and [roadmap](docs/roadmap.md).
 
 ## Quick Start
 
@@ -39,24 +53,6 @@ python -m megaraid_dashboard
 ```
 
 The local development UI is served at <http://127.0.0.1:8090/>.
-
-## Dashboard Overview
-
-The redesigned dashboard is organized around the normal operator path: start with the main
-page, drill into controller health when the controller needs attention, and drill into a
-single drive when a slot needs action.
-
-These screenshots are historical illustrations from before #154. Current layouts and
-acceptance are described in [release #155](docs/RELEASE_155_ACCEPTANCE.md); the removed
-sparkline and duplicate controls in older images are not current features.
-
-![Main dashboard showing the controller card, drive grid, recent activity, and status bar](docs/images/main-dashboard.png)
-
-![Controller detail page with health, RoC history, RAID config, hardware identity, and buzzer controls](docs/images/controller-detail.png)
-
-![Historical drive detail page before the #154 simplification](docs/images/drive-detail.png)
-
-![Buzzer Control section with Silence, Disable, and Enable buttons](docs/images/buzzer-control.png)
 
 ## Quick Tour
 
