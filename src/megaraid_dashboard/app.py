@@ -28,6 +28,7 @@ from starlette.types import ASGIApp
 from megaraid_dashboard.config import Settings, get_settings
 from megaraid_dashboard.db import get_engine, get_sessionmaker
 from megaraid_dashboard.services import CollectorService, EventDetector
+from megaraid_dashboard.services.controller_log import ControllerLogReader
 from megaraid_dashboard.web.auth import BasicAuthMiddleware
 from megaraid_dashboard.web.csrf import CsrfMiddleware
 from megaraid_dashboard.web.metrics import create_metrics_app
@@ -72,6 +73,7 @@ class _MetricsRuntime:
 
 def create_app() -> FastAPI:
     app = _OuterSecurityHeadersFastAPI(title="MegaRAID Dashboard", lifespan=_lifespan)
+    app.state.controller_log_reader = ControllerLogReader()
     app.state.settings = get_settings()
     app.add_middleware(CsrfMiddleware)
     app.add_middleware(BasicAuthMiddleware, settings=app.state.settings)
@@ -278,6 +280,7 @@ async def _start_collector_scheduler(
             settings=settings,
             session_factory=session_factory,
             event_detector=event_detector,
+            controller_log=app.state.controller_log_reader,
         )
         scheduler = await collector.start()
     except asyncio.CancelledError:

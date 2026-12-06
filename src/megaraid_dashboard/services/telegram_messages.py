@@ -10,6 +10,7 @@ from __future__ import annotations
 from zoneinfo import ZoneInfo
 
 from megaraid_dashboard.db.models import Event
+from megaraid_dashboard.services.firmware_alerts import notification_records
 from megaraid_dashboard.services.notifier import _to_aware_utc
 from megaraid_dashboard.storcli.states import normalized_state
 
@@ -68,12 +69,23 @@ def incident_key(event: Event) -> tuple[tuple[str, bool | str | None], ...]:
     )
 
 
-def build_telegram_text(event: Event, *, hostname: str) -> str:
+def build_telegram_text(event: Event, *, hostname: str, dashboard_url: str = "") -> str:
     """Render at most two content lines and one Europe/Rome diagnostic footer."""
-    headline, protect_disks = _explain(event)
     marker = "🔴" if event.severity == "critical" else "🟠"
     occurred = _to_aware_utc(event.occurred_at).astimezone(ZoneInfo("Europe/Rome"))
     footer = f"{occurred:%d.%m %H:%M} · №{event.id}"
+    if event.category == "controller_firmware_alert":
+        entries = notification_records(event)
+        newest = entries[0]
+        base = dashboard_url.rstrip("/") or f"https://{hostname}"
+        serial = (event.after_json or {})["controller_serial"]
+        description = str(newest["description"])[:1200]
+        return (
+            f"{marker} {hostname}: критических записей в журнале контроллера: {len(entries)}. "
+            f"{description} (№{newest['sequence']}, S/N {serial})\n"
+            f"{base}/events?source=controller\n{footer}"
+        )
+    headline, protect_disks = _explain(event)
     action = _DISK_ACTION if protect_disks else _ACTION
     return f"{marker} {hostname}: {headline}\n{action}\n{footer}"
 

@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from megaraid_dashboard.config import Settings
-from megaraid_dashboard.db.dao import get_state, set_state
+from megaraid_dashboard.db.dao import get_maintenance_state, get_state, set_state
 from megaraid_dashboard.db.models import (
     ControllerSnapshot,
     Event,
@@ -192,6 +192,9 @@ def incident_superseded(
 
 def delivery_relevance(session: Session, event: Event, *, settings: Settings, now: datetime) -> str:
     """Return active, obsolete, or a diagnostic explaining why delivery must wait."""
+    firmware = event.category == "controller_firmware_alert"
+    if firmware and not get_maintenance_state(session, now=now).active:
+        return "active"
     snapshot = session.scalar(
         select(ControllerSnapshot)
         .where(ControllerSnapshot.captured_at <= now)
@@ -218,6 +221,10 @@ def delivery_relevance(session: Session, event: Event, *, settings: Settings, no
     )
     if failure is not None:
         return "awaiting_fresh_data"
+    if firmware:
+        if snapshot.serial_number != (event.after_json or {}).get("controller_serial"):
+            return "awaiting_controller_identity"
+        return "active"
     if incident_superseded(session, event, settings=settings, until=now):
         return "obsolete"
     after = event.after_json or {}

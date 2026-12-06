@@ -13,6 +13,7 @@ EVENT_LOG_ARGS = ("/c0", "show", "events", "type=latest=1000")
 
 
 class ControllerEvent(BaseModel):
+    device_key: str | None = None
     sequence: str
     time: str
     description: str
@@ -43,6 +44,10 @@ def parse_event_log(output: str) -> list[ControllerEvent]:
             records.append({"seqNum": value.strip()})
         elif key == "Event Data":
             header = False
+        elif not header and records and key == "SAS Address":
+            address = value.strip().lower().removeprefix("0x")
+            if re.fullmatch(r"[a-f0-9]{16}", address) and int(address, 16):
+                records[-1]["device"] = f"sas:{address}"
         elif header and key == "Seconds since last reboot" and value.strip().isdigit():
             records[-1]["Time"] = f"{value.strip()} s after controller reboot"
         elif header and key in {"Time", "Code", "Class", "Locale", "Event Description"}:
@@ -55,8 +60,18 @@ def parse_event_log(output: str) -> list[ControllerEvent]:
     for record in records:
         if not all(record.get(key) for key in ("seqNum", "Time", "Event Description")):
             raise StorcliError("StorCLI returned an incomplete event record.")
+        device = record.get("device")
+        if not device and record.get("Locale", "").lower() == "0x02":
+            path = re.search(
+                r"\bPD [0-9a-f]+\(e0x[0-9a-f]+/s[0-9]+\) Path ([0-9a-f]{16})\b",
+                record["Event Description"],
+                re.I,
+            )
+            if path and int(path[1], 16):
+                device = f"sas:{path[1].lower()}"
         events.append(
             ControllerEvent(
+                device_key=device,
                 event_class=_integer(record.get("Class", ""), r"[+-]?[0-9]+", 10),
                 locale=_integer(record.get("Locale", ""), r"0[xX][0-9a-fA-F]+", 16),
                 sequence=record["seqNum"],

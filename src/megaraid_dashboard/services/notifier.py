@@ -19,6 +19,12 @@ from megaraid_dashboard.db.dao import (
     mark_event_notified,
 )
 from megaraid_dashboard.db.models import Event
+from megaraid_dashboard.services.firmware_alerts import (
+    CATEGORY,
+    SUPPRESS_MINUTES,
+    batch_summary,
+    notification_records,
+)
 from megaraid_dashboard.web.metrics import ALERTS_SENT_TOTAL
 
 _LOG = structlog.get_logger(__name__)
@@ -31,6 +37,7 @@ _CONTROLLER_LABEL = "LSI MegaRAID SAS9270CV-8i"
 # appeared, the operator is expected to act manually within hours/days, not
 # minutes, so daily reminders are sufficient.
 _PER_CATEGORY_SUPPRESS_MINUTES: dict[str, int] = {
+    CATEGORY: SUPPRESS_MINUTES,
     "controller_temperature": 1440,
     "foreign_config_detected": 1440,
 }
@@ -104,10 +111,12 @@ def run_notifier_cycle(
 
     for event in pending:
         event_since = now_utc - timedelta(minutes=_suppress_window_minutes(event, settings))
-        if _to_aware_utc(event.occurred_at) < event_since:
+        if event.category != CATEGORY and _to_aware_utc(event.occurred_at) < event_since:
             continue
         attempted += 1
-        if _event_was_notified_recently(session, event, since=event_since):
+        if event.category != CATEGORY and _event_was_notified_recently(
+            session, event, since=event_since
+        ):
             mark_event_notified(session, event.id, now_utc)
             deduplicated += 1
             _LOG.info(
@@ -208,15 +217,21 @@ def _build_alert_message(event: Event) -> AlertMessage:
     occurred_utc = _to_aware_utc(event.occurred_at)
     occurred_utc_str = occurred_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
     occurred_local_str = _format_europe_rome(occurred_utc)
+    controller = _CONTROLLER_LABEL
+    summary = event.summary
+    if event.category == CATEGORY:
+        controller = (event.after_json or {})["controller_serial"]
+        records = notification_records(event)
+        summary = batch_summary(len(records), records[0]["description"])
     body_text = (
         f"A {event.severity} event was recorded on the MegaRAID controller.\n"
         "\n"
         f"Severity:    {event.severity}\n"
         f"Category:    {event.category}\n"
         f"Subject:     {event.subject}\n"
-        f"Summary:     {event.summary}\n"
+        f"Summary:     {summary}\n"
         f"Occurred at: {occurred_utc_str} ({occurred_local_str})\n"
-        f"Controller:  {_CONTROLLER_LABEL}\n"
+        f"Controller:  {controller}\n"
         "\n"
         "Do not reply. This mailbox is unmonitored.\n"
     )

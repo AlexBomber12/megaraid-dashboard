@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added critical firmware log alerts, a persistent per-controller cursor and shared read caching.
+
 - Unified event levels, explicit recoveries and firmware severity filtering. Schema revision 0010 requires a separate migration rollout.
 
 

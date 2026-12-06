@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.util import identity_key
@@ -177,7 +177,11 @@ def iter_pending_events(
         .where(
             Event.severity.in_(allowed),
             Event.notified_at.is_(None),
-            Event.occurred_at >= since,
+            or_(Event.occurred_at >= since, Event.category == "controller_firmware_alert"),
+            or_(
+                Event.category != "controller_firmware_alert",
+                Event.after_json["deliver"].as_boolean(),
+            ),
         )
         .order_by(Event.occurred_at.asc(), Event.id.asc())
     )
