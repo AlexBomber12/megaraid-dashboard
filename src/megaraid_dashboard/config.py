@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     alert_severity_threshold: str = "critical"
     alert_suppress_window_minutes: int = 60
     alert_throttle_per_hour: int = 20
+    dashboard_public_url: str = ""
     telegram_enabled: bool = False
     telegram_bot_token_file: str = ""
     telegram_chat_id: str = ""

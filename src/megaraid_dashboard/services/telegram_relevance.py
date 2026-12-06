@@ -192,6 +192,8 @@ def incident_superseded(
 
 def delivery_relevance(session: Session, event: Event, *, settings: Settings, now: datetime) -> str:
     """Return active, obsolete, or a diagnostic explaining why delivery must wait."""
+    if event.category == "controller_firmware_alert":
+        return "active"
     snapshot = session.scalar(
         select(ControllerSnapshot)
         .where(ControllerSnapshot.captured_at <= now)

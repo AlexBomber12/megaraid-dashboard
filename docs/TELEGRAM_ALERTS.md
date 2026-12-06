@@ -250,3 +250,11 @@ strict mypy, install-script checks and all unit/regression tests with the existi
 The [knowledge-vault handoff](knowledge-vault-megaraid-update.md) identifies the
 Obsidian notes maintained with this checkpoint. External notes carry the same
 deployment, transport-proof and physical-verification boundaries.
+
+### Critical firmware records
+
+The collector and Events page share a 25-second read cache (including failures) for the existing read-only StorCLI command. The first successful sample establishes the cursor. A controller serial change or a lower sequence establishes a fresh baseline and produces an informational reset event. A failed read leaves the cursor in place.
+
+New Class 2, 3 and 4 records appear as one Dashboard alert per collection. A code repeated on the same identified device within 60 minutes stays in the feed. A higher class, another device or another code qualifies immediately. Records without reliable device identity are admitted individually. The window starts when an incident qualifies for delivery. Telegram sends qualifying batches as point events, including during maintenance, without snapshot revalidation, recovery messages or reminders. Email waits until maintenance ends. Transport failures remain retryable. If a provider accepts a message before its receipt is saved, a retry can duplicate it.
+
+Set DASHBOARD_PUBLIC_URL to the externally accessible dashboard base (including any proxy prefix) for the Telegram link. The default uses HTTPS and the service hostname.

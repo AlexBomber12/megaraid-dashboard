@@ -17,6 +17,7 @@ _CONTROLLER_LABEL = "LSI MegaRAID SAS9270CV-8i"
 # Display names only: stored categories and filter query values stay unchanged.
 _CATEGORY_LABELS = {
     "controller": "Controller",
+    "controller_firmware_alert": "Controller Log Alert",
     "controller_alarm_setting_changed": "Alarm Setting",
     "pd_state": "Drive State",
     "vd_state": "Virtual Drive State",

@@ -176,7 +176,7 @@ async def test_start_collector_scheduler_releases_lock_on_unexpected_exception(
     settings = get_settings()
     engine = get_engine(settings.database_url)
     session_factory = get_sessionmaker(engine)
-    test_app = FastAPI()
+    test_app = app.create_app()
     runtime = app._CollectorRuntime()
 
     async def fail_start(self: object) -> object:

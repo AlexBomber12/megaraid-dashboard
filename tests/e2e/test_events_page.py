@@ -218,7 +218,7 @@ def test_one_feed_loads_one_batch_per_click_and_keeps_history(
         for i in range(120, 0, -1)
     ]
     read = Mock(return_value=records)
-    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
+    monkeypatch.setattr("megaraid_dashboard.services.controller_log.ControllerLogReader.read", read)
     _add_events(snapshot_with_drives, start=0, count=61)
     page = authenticated_page
     page.clock.install()
@@ -307,7 +307,10 @@ def test_all_interleaves_dated_firmware_and_dashboard_rows(
         )
         for i in reversed(range(120))
     ]
-    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    monkeypatch.setattr(
+        "megaraid_dashboard.services.controller_log.ControllerLogReader.read",
+        lambda *a, **kw: records,
+    )
     page = authenticated_page
     page.goto(f"{live_server}/events")
     feed = page.locator("#events-list")
@@ -339,7 +342,10 @@ def test_feed_reorders_existing_firmware_after_first_clock_calibration(
             sequence="1", time="Sun Dec  6 14:00:35 2026", code="42", description="Firmware"
         )
     ]
-    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    monkeypatch.setattr(
+        "megaraid_dashboard.services.controller_log.ControllerLogReader.read",
+        lambda *a, **kw: records,
+    )
     page = authenticated_page
     page.clock.install()
     page.goto(f"{live_server}/events")
@@ -367,7 +373,7 @@ def test_first_controller_recovery_only_announces_firmware(
     from megaraid_dashboard.storcli.exceptions import StorcliError
 
     read = Mock(side_effect=StorcliError("Unavailable"))
-    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
+    monkeypatch.setattr("megaraid_dashboard.services.controller_log.ControllerLogReader.read", read)
     _add_events(snapshot_with_drives, start=0, count=150)
     page = authenticated_page
     page.clock.install()
@@ -417,7 +423,10 @@ def test_unified_event_levels(
         )
         for i, (level, message) in enumerate(samples)
     ]
-    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    monkeypatch.setattr(
+        "megaraid_dashboard.services.controller_log.ControllerLogReader.read",
+        lambda *a, **kw: records,
+    )
     engine = get_engine(snapshot_with_drives)
     with get_sessionmaker(engine)() as session, session.begin():
         for category, outcome, message in [

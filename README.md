@@ -470,6 +470,8 @@ The `proxy_set_header X-Forwarded-Prefix /raid` line overwrites any client-suppl
 
 ## Alerts (email)
 
+Critical firmware records (Class 2–4) generate one email and Telegram alert per qualifying batch. Startup and sequence resets establish a baseline. Repeats of the same code on the same device are suppressed for 60 minutes, with immediate escalation for a higher class. See [Telegram alerts](docs/TELEGRAM_ALERTS.md) for identity, maintenance and retry rules.
+
 ### Configuration
 
 | Variable | Type | Default | Description |

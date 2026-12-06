@@ -69,6 +69,7 @@ _MAX_SENDS_PER_CYCLE = 5
 
 _IMMEDIATE_CRITICAL_CATEGORIES = frozenset(
     {
+        "controller_firmware_alert",
         "vd_state",
         "pd_state",
         "media_errors",
@@ -208,7 +209,7 @@ async def run_telegram_cycle_async(
                 _defer(session, event, delivery, now=now_utc, detail=relevance)
                 deferred += 1
                 continue
-            if _same_incident_sent_since(
+            if event.category != "controller_firmware_alert" and _same_incident_sent_since(
                 session,
                 event,
                 since=now_utc - _REPEAT_SUPPRESS_WINDOW,
@@ -223,7 +224,9 @@ async def run_telegram_cycle_async(
                 deferred += 1
                 continue
 
-            text = build_telegram_text(event, hostname=hostname)
+            text = build_telegram_text(
+                event, hostname=hostname, dashboard_url=settings.dashboard_public_url
+            )
             delivery = _claim(session, event, delivery, now=now_utc)
             session.commit()
         sends_left -= 1
@@ -313,6 +316,10 @@ def _load_candidates(
         )
         .where(
             Event.occurred_at <= now,
+            or_(
+                Event.category != "controller_firmware_alert",
+                Event.after_json["deliver"].as_boolean(),
+            ),
             # Filter the complete policy before LIMIT. Ineligible rows must never
             # occupy the batch indefinitely and hide critical alerts or due retries.
             or_(

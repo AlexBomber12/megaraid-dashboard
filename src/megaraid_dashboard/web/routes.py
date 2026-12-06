@@ -146,7 +146,6 @@ from megaraid_dashboard.storcli import (
     parse_foreign_config,
     run_storcli,
 )
-from megaraid_dashboard.storcli.event_log import read_event_log
 from megaraid_dashboard.storcli.policy import action_refusal, load_policy, replacement_refusal
 from megaraid_dashboard.storcli.runner import check_storcli_prewrite
 from megaraid_dashboard.storcli.states import normalized_state
@@ -4024,7 +4023,9 @@ def controller_log_feed(request: Request) -> JSONResponse:
     settings: Settings = request.app.state.settings
     headers = {"Cache-Control": "no-store"}
     try:
-        records = read_event_log(settings.storcli_path, use_sudo=settings.storcli_use_sudo)
+        records = request.app.state.controller_log_reader.read(
+            settings.storcli_path, use_sudo=settings.storcli_use_sudo
+        )
     except StorcliError as exc:
         return JSONResponse({"error": str(exc)}, status_code=503, headers=headers)
     with _session(request) as session:

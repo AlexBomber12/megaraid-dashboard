@@ -573,7 +573,7 @@ def test_controller_log_authentication_reads_and_errors() -> None:
     row = ControllerEvent(sequence="0x09", time="09:10", code="0x12", description="<test>")
     with (
         patch(
-            "megaraid_dashboard.web.routes.read_event_log",
+            "megaraid_dashboard.services.controller_log.ControllerLogReader.read",
             side_effect=[[row], [], StorcliError("Read failed")],
         ) as read,
         TestClient(create_app()) as client,
@@ -586,7 +586,7 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         result = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
         assert result.json() == [
             {
-                **row.model_dump(exclude={"locale"}),
+                **row.model_dump(exclude={"locale", "device_key"}),
                 "level": "unknown",
                 "category_label": "Controller Log",
                 "occurred_at": None,
@@ -622,3 +622,58 @@ def test_controller_filters_and_flags_survive_severity_links() -> None:
             'href="/events?severity=warning&amp;source=controller&amp;progress=1&amp;undated=1"'
             in result.text
         )
+
+
+async def test_controller_feed_and_collector_share_one_read(
+    monkeypatch: pytest.MonkeyPatch, sample_snapshot: StorcliSnapshot
+) -> None:
+    import asyncio
+    import threading
+    from unittest.mock import AsyncMock, Mock
+
+    from megaraid_dashboard.db.dao import get_state
+    from megaraid_dashboard.storcli import StorcliError
+    from tests.test_services.test_firmware_alerts import row
+    from tests.test_services.test_scheduler import _service
+
+    app = create_app()
+    started = threading.Event()
+    release = threading.Event()
+
+    def read(*args: object, **kwargs: object) -> list:
+        started.set()
+        assert release.wait(5)
+        return [row(3)]
+
+    invocation = Mock(side_effect=read)
+    monkeypatch.setattr("megaraid_dashboard.services.controller_log.read_event_log", invocation)
+    with TestClient(app, headers=TEST_AUTH_HEADER) as client:
+        service = _service(app.state.session_factory)
+        service.settings = app.state.settings
+        service.controller_log = app.state.controller_log_reader
+        snapshot = AsyncMock(return_value=(sample_snapshot, {}))
+        monkeypatch.setattr(
+            "megaraid_dashboard.services.scheduler.collect_storcli_snapshot", snapshot
+        )
+        route = asyncio.create_task(asyncio.to_thread(client.get, "/partials/controller-log"))
+        assert await asyncio.to_thread(started.wait, 5)
+        cycle = asyncio.create_task(service.run_once())
+        await asyncio.sleep(0)
+        snapshot.assert_awaited_once()
+        release.set()
+        assert (await route).json()[0]["sequence"] == "0x3"
+        assert await cycle
+        invocation.assert_called_once()
+        invocation.side_effect = StorcliError("unavailable")
+        monkeypatch.setattr(
+            "megaraid_dashboard.services.controller_log.monotonic", lambda: float("inf")
+        )
+        snapshot.return_value = (
+            sample_snapshot.model_copy(
+                update={"captured_at": sample_snapshot.captured_at + timedelta(seconds=30)}
+            ),
+            {},
+        )
+        assert await service.run_once()
+        with app.state.session_factory() as session:
+            assert get_state(session, "controller_log_alert_seq") == "3"

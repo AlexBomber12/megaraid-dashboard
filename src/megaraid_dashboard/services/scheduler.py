@@ -34,8 +34,10 @@ from megaraid_dashboard.db.retention import (
     prune_raw_snapshots,
 )
 from megaraid_dashboard.services.collector import collect_storcli_snapshot
+from megaraid_dashboard.services.controller_log import ControllerLogReader
 from megaraid_dashboard.services.disk_monitor import check_data_partition_free_space
 from megaraid_dashboard.services.event_detector import DetectedEvent, EventDetector
+from megaraid_dashboard.services.firmware_alerts import record_firmware_events
 from megaraid_dashboard.services.notifier import (
     _LOCK_PATH_DEFAULT,
     _record_notifier_health,
@@ -83,8 +85,10 @@ class CollectorService:
         settings: Settings,
         session_factory: sessionmaker[Session],
         event_detector: EventDetector,
+        controller_log: ControllerLogReader | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
+        self.controller_log = controller_log
         self.settings = settings
         self.session_factory = session_factory
         self.event_detector = event_detector
@@ -103,6 +107,17 @@ class CollectorService:
 
         try:
             async with self._write_lock:
+                records = None
+                if self.controller_log is not None:
+                    try:
+                        records = await asyncio.to_thread(
+                            self.controller_log.read,
+                            self.settings.storcli_path,
+                            use_sudo=self.settings.storcli_use_sudo,
+                            serial=snapshot.controller.serial_number,
+                        )
+                    except StorcliError as exc:
+                        LOGGER.warning("controller_log_read_failed", error=str(exc))
                 with self.session_factory() as session:
                     previous = get_latest_snapshot(session)
                     self.event_detector.set_temperature_states(
@@ -157,6 +172,13 @@ class CollectorService:
                             slot_id=temp_update.slot_id,
                             serial_number=temp_update.serial_number,
                             state=temp_update.state,
+                        )
+                    if records is not None:
+                        record_firmware_events(
+                            session,
+                            records,
+                            serial=snapshot.controller.serial_number,
+                            now=self.clock(),
                         )
                     session.commit()
                     LOGGER.info(
