@@ -320,3 +320,36 @@ def test_all_interleaves_dated_firmware_and_dashboard_rows(
     times = feed.locator("time").evaluate_all("(nodes) => nodes.map(n => Date.parse(n.dateTime))")
     assert len(times) == 242
     assert times == sorted(times, reverse=True)
+
+
+def test_feed_reorders_existing_firmware_after_first_clock_calibration(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import update
+
+    from megaraid_dashboard.db import ControllerSnapshot
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    _add_events(snapshot_with_drives, start=0, count=60)
+    records = [
+        ControllerEvent(
+            sequence="1", time="Sun Dec  6 14:00:35 2026", code="42", description="Firmware"
+        )
+    ]
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    page = authenticated_page
+    page.clock.install()
+    page.goto(f"{live_server}/events")
+    items = page.locator("#events-list li")
+    expect(items).to_have_count(50)
+    engine = get_engine(snapshot_with_drives)
+    with get_sessionmaker(engine)() as session, session.begin():
+        session.execute(update(ControllerSnapshot).values(raw_json={"clock_basis": "utc"}))
+    engine.dispose()
+    page.clock.fast_forward(30_000)
+    expect(items.first).to_have_attribute("data-sequence", "1")
+    expect(items.first.locator("time")).to_have_attribute("datetime", "2026-12-06T14:00:35+00:00")
+    expect(page.locator("li[data-sequence='1']")).to_have_count(1)

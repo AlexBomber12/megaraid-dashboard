@@ -56,7 +56,7 @@
     }
     node.append(body, time);
     return { key: "c:" + event.sequence, time: event.occurred_at ? Date.parse(event.occurred_at) : -Infinity,
-      id: rank, node };
+      id: rank, stamp: event.occurred_at, node };
   }
 
   function compare(a, b) {
@@ -132,11 +132,32 @@
     const topRank = common < 0 ? highestFirmwareRank + records.length :
       rows.get("c:" + records[common].sequence).id + common;
     highestFirmwareRank = Math.max(highestFirmwareRank, topRank);
+    let recalibrated = false;
     records.forEach((event, index) => {
       if (event.sequence === firmwareHead) newer = false;
       const key = "c:" + event.sequence;
-      if (!rows.has(key)) add(controllerRow(event, topRank - index), newer);
+      const existing = rows.get(key);
+      if (!existing) {
+        add(controllerRow(event, topRank - index), newer);
+      } else if (existing.stamp !== event.occurred_at) {
+        rows.set(key, controllerRow(event, existing.id));
+        recalibrated = true;
+      }
     });
+    if (recalibrated) {
+      // Keep rows the reader already loaded and admit previously undated events
+      // that now fall within that portion of the timeline.
+      const visible = new Set(shown);
+      Array.from(rows.values()).filter(row => !pending.has(row.key)).sort(compare)
+        .slice(0, shown.size).forEach(row => visible.add(row.key));
+      const anchor = Array.from(list.children).find(node => node.getBoundingClientRect().top >= 0);
+      const key = anchor && (anchor.dataset.sequence ? "c:" + anchor.dataset.sequence : "d:" + anchor.dataset.eventId);
+      const offset = anchor?.getBoundingClientRect().top;
+      list.replaceChildren();
+      shown.clear();
+      insert(Array.from(visible, k => rows.get(k)));
+      if (key && window.scrollY > 48) window.scrollBy(0, rows.get(key).node.getBoundingClientRect().top - offset);
+    }
     if (!initial && !firmwareLoaded) {
       // Recovery of a previously unavailable source is a first page, not 1000 new events.
       const first = available().slice(0, batch);

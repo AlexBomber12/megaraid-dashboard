@@ -590,3 +590,18 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         failure = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
         assert failure.status_code == 503
         assert failure.json() == {"error": "Read failed"}
+
+
+def test_feed_poll_drains_bursts_in_id_order_and_preserves_source() -> None:
+    app = create_app()
+    with TestClient(app, headers=TEST_AUTH_HEADER) as client:
+        _insert_app_events(app, count=53)
+        page = client.get("/events?source=dashboard")
+        assert "source=dashboard" in page.text
+        assert 'data-source="dashboard"' in page.text
+        first = client.get("/partials/events?since=0&feed=1&source=dashboard")
+        ids = re.findall(r'data-event-id="(\d+)"', first.text)
+        assert ids == [str(i) for i in range(1, 51)]
+        assert "since=50" in first.text
+        second = client.get("/partials/events?since=50&feed=1&source=dashboard")
+        assert re.findall(r'data-event-id="(\d+)"', second.text) == ["51", "52", "53"]
