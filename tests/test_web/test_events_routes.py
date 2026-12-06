@@ -612,3 +612,13 @@ def test_feed_poll_drains_bursts_in_id_order_and_preserves_source() -> None:
         assert "since=50" in first.text
         second = client.get("/partials/events?since=50&feed=1&source=dashboard")
         assert re.findall(r'data-event-id="(\d+)"', second.text) == ["51", "52", "53"]
+
+
+def test_controller_filters_and_flags_survive_severity_links() -> None:
+    with TestClient(create_app(), headers=TEST_AUTH_HEADER) as client:
+        result = client.get("/events?source=controller&progress=1&undated=1")
+        assert result.status_code == 200
+        assert (
+            'href="/events?severity=warning&amp;source=controller&amp;progress=1&amp;undated=1"'
+            in result.text
+        )

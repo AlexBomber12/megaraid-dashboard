@@ -43,7 +43,8 @@
 
   function controllerRow(event, rank) {
     const node = document.createElement("li");
-    node.className = "timeline__item events-timeline__item events-timeline__item--" + event.level;
+    node.className = "timeline__item events-timeline__item";
+    node.classList.add(`events-timeline__item--${event.level}`);
     node.dataset.sequence = event.sequence;
     const body = document.createElement("div");
     body.className = "timeline__body";

@@ -1322,3 +1322,5 @@ th[aria-sort="descending"] .sort-button::after { content: "↓"; opacity: 1; }
 .events-timeline__item--resolved { --event-stripe: var(--color-optimal); }
 :is(.events-timeline__item--critical,.events-timeline__item--warning,.events-timeline__item--operator,.events-timeline__item--resolved) { border-left: 3px solid var(--event-stripe); border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .events-timeline__item--progress .timeline__message, .events-timeline__item--debug .timeline__message { color: var(--color-muted); }
+
+:is(.events-timeline__item--info,.events-timeline__item--unknown,.events-timeline__item--progress,.events-timeline__item--debug) { border-left: 0; }
