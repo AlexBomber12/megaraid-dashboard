@@ -235,3 +235,37 @@ def test_controller_source_updates_automatically_and_recovers(
     expect(page.locator("#events-poller")).to_be_attached()
     page.clock.fast_forward(30_000)
     assert read.call_count == 3
+
+
+def test_controller_log_pages_retain_history_on_refresh(
+    authenticated_page: Page, live_server: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    records = [
+        ControllerEvent(sequence=str(i), time="12:30", code="42", description="Repeated")
+        for i in range(103, 0, -1)
+    ]
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    page = authenticated_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.clock.install()
+    page.goto(f"{live_server}/events/controller")
+    log = page.locator("#controller-events")
+    expect(log.get_by_role("table")).to_have_count(1)
+    seq = log.locator("tbody tr td:first-child")
+    expect(seq).to_have_text([str(i) for i in range(103, 53, -1)])
+    page.get_by_role("link", name="Page 2", exact=True).click()
+    expect(seq).to_have_text([str(i) for i in range(53, 3, -1)])
+    records.insert(0, records[0].model_copy(update={"sequence": "104"}))
+    with page.expect_response(lambda r: "page=2" in r.url and r.status == 200):
+        page.clock.fast_forward(30_000)
+    expect(log.locator("[aria-current=page]")).to_have_text("2")
+    expect(seq).to_have_text([str(i) for i in range(53, 3, -1)])
+    page.get_by_role("link", name="Page 3", exact=True).click()
+    expect(seq).to_have_text(["3", "2", "1"])
+    page.go_back()
+    expect(seq.first).to_have_text("53")
+    page.get_by_role("link", name="Page 1", exact=True).click()
+    expect(seq.first).to_have_text("104")
+    expect(log.get_by_role("table")).to_have_count(1)

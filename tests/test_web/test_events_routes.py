@@ -589,8 +589,9 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         result = client.get("/events/controller", headers=TEST_AUTH_HEADER)
         assert result.status_code == 200
         assert result.headers["cache-control"] == "no-store"
-        assert "<td>&lt;test&gt;</td><td>2</td>" in result.text
-        assert "Individual events (2)" in result.text
+        assert result.text.count("<td>&lt;test&gt;</td>") == 2
+        assert "Entries 1 to 2 of 2" in result.text
+        assert result.text.count("<table ") == 1
         assert "0x08" in result.text
         assert "&lt;test&gt;" in result.text
         assert 'id="events-poller"' not in result.text
@@ -603,3 +604,39 @@ def test_controller_log_authentication_reads_and_errors() -> None:
         assert "Controller log unavailable" in failure.text
         assert "No events recorded by the controller" not in failure.text
         assert read.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("count", "page", "anchor", "first", "last", "total", "expired"),
+    [
+        (1, -8, "", 1, 1, 1, False),
+        (50, 2, "", 1, 50, 50, False),
+        (51, 2, "", 51, 51, 51, False),
+        (1000, 999, "1", 951, 1000, 1000, False),
+        (1000, 2, "3", 51, 100, 998, False),
+        (1000, 2, "expired", 51, 100, 1000, True),
+    ],
+)
+def test_controller_log_page_boundaries(
+    count: int, page: int, anchor: str, first: int, last: int, total: int, expired: bool
+) -> None:
+    from unittest.mock import patch
+
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    records = [
+        ControllerEvent(sequence=str(i + 1), time="12:30", code="42", description="Repeated")
+        for i in range(count)
+    ]
+    with (
+        patch("megaraid_dashboard.web.routes.read_event_log", return_value=records),
+        TestClient(create_app()) as client,
+    ):
+        result = client.get(
+            "/events/controller", params={"page": page, "anchor": anchor}, headers=TEST_AUTH_HEADER
+        )
+    assert result.status_code == 200
+    assert f"Entries {first} to {last} of {total}" in result.text
+    sequences = re.findall(r"<tr><td>(\d+)</td>", result.text)
+    assert sequences == [str(i + count - total) for i in range(first, last + 1)]
+    assert ("Earlier entries have left" in result.text) == expired

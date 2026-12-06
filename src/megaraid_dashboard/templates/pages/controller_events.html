@@ -12,29 +12,29 @@
       {% if error %}
         <p role="alert">Controller log unavailable. {{ error }}</p>
       {% elif records %}
+        {% if expired %}<p role="status">Earlier entries have left the controller log. Showing the current window.</p>{% endif %}
+        <p>Entries {{ first }} to {{ last }} of {{ total }}</p>
         <div class="data-table-container">
           <table class="data-table data-table--compact">
-            <thead><tr><th>Last seen</th><th>Code</th><th>Description</th><th>Occurrences</th></tr></thead>
+            <thead><tr><th>Sequence</th><th>Controller time</th><th>Code</th><th>Description</th></tr></thead>
             <tbody>
-              {% for group in groups %}
-                <tr><td>{{ group[0].time }}</td><td>{{ group[0].code }}</td><td>{{ group[0].description }}</td><td>{{ group|length }}</td></tr>
+              {% for event in records %}
+                <tr><td>{{ event.sequence }}</td><td>{{ event.time }}</td><td>{{ event.code }}</td><td>{{ event.description }}</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-        <details id="controller-individual-events">
-          <summary>Individual events ({{ records|length }})</summary>
-          <div class="data-table-container">
-            <table class="data-table data-table--compact">
-              <thead><tr><th>Sequence</th><th>Controller time</th><th>Code</th><th>Description</th></tr></thead>
-              <tbody>
-                {% for event in records %}
-                  <tr><td>{{ event.sequence }}</td><td>{{ event.time }}</td><td>{{ event.code }}</td><td>{{ event.description }}</td></tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        {% if pages > 1 %}
+          <nav class="controller-log-pages" aria-label="Controller log pages">
+            {% for number in range(1, pages + 1) %}
+              {% if number == page %}
+                <strong aria-current="page">{{ number }}</strong>
+              {% else %}
+                <a aria-label="Page {{ number }}" href="{{ request.url_for('controller_events').path }}{% if number != 1 %}?page={{ number }}&amp;anchor={{ anchor|urlencode }}{% endif %}">{{ number }}</a>
+              {% endif %}
+            {% endfor %}
+          </nav>
+        {% endif %}
       {% else %}
         <p>No events recorded by the controller.</p>
       {% endif %}

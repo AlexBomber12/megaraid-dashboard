@@ -11,7 +11,7 @@
 
 # Operator control coverage and safety contract
 
-On Events, opening Controller and each eligible page refresh issue the same authenticated
+On Events, opening Controller, switching numbered pages and each eligible refresh issue the same authenticated
 read, `/c0 show events type=latest=1000`. The shared browser refresh runs every 30 seconds
 while visible and idle. `tests/e2e/test_events_page.py` verifies that the view retains
 the last successful result on failure, recovers on the next poll and stops reading the
