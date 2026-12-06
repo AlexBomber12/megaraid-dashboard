@@ -78,10 +78,12 @@ def build_telegram_text(event: Event, *, hostname: str, dashboard_url: str = "")
         entries = notification_records(event)
         newest = entries[0]
         base = dashboard_url.rstrip("/") or f"https://{hostname}"
+        serial = (event.after_json or {})["controller_serial"]
         description = str(newest["description"])[:1200]
         return (
             f"{marker} {hostname}: критических записей в журнале контроллера: {len(entries)}. "
-            f"{description} (№{newest['sequence']})\n{base}/events?source=controller\n{footer}"
+            f"{description} (№{newest['sequence']}, S/N {serial})\n"
+            f"{base}/events?source=controller\n{footer}"
         )
     headline, protect_disks = _explain(event)
     action = _DISK_ACTION if protect_disks else _ACTION

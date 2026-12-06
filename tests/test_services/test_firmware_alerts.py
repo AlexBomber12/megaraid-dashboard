@@ -69,7 +69,10 @@ def test_point_delivery_and_suppression(session: Session, sample_snapshot: Storc
 
     def ingest(*rows: ControllerEvent, minutes: int = 0) -> None:
         record_firmware_events(
-            session, rows, serial="controller", now=now + timedelta(minutes=minutes)
+            session,
+            rows,
+            serial=sample_snapshot.controller.serial_number,
+            now=now + timedelta(minutes=minutes),
         )
         session.commit()
 
@@ -104,15 +107,27 @@ def test_point_delivery_and_suppression(session: Session, sample_snapshot: Storc
     failure.occurred_at = now + timedelta(minutes=1)
     session.commit()
     assert deliver(4) == (0, 0)
+    replacement = sample_snapshot.controller.model_copy(update={"serial_number": "replacement"})
     insert_snapshot(
-        session, sample_snapshot.model_copy(update={"captured_at": now + timedelta(minutes=5)})
+        session,
+        sample_snapshot.model_copy(
+            update={"controller": replacement, "captured_at": now + timedelta(minutes=5)}
+        ),
     )
     session.commit()
-    assert deliver(6) == (0, 1)
-    assert "3. failure 103 (№0x67)" in telegram.sent[0]
+    assert deliver(6) == (0, 0)
+    insert_snapshot(
+        session, sample_snapshot.model_copy(update={"captured_at": now + timedelta(minutes=7)})
+    )
+    session.commit()
+    assert deliver(8) == (0, 1)
+    assert (
+        f"3. failure 103 (№0x67, S/N {sample_snapshot.controller.serial_number})"
+        in telegram.sent[0]
+    )
     assert "https://raid.example/prefix/events?source=controller" in telegram.sent[0]
     ingest(row(104, 3))
-    assert deliver(7) == (0, 0)
+    assert deliver(9) == (0, 0)
     assert (
         len(
             list(

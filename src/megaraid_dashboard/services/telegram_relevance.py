@@ -222,6 +222,8 @@ def delivery_relevance(session: Session, event: Event, *, settings: Settings, no
     if failure is not None:
         return "awaiting_fresh_data"
     if firmware:
+        if snapshot.serial_number != (event.after_json or {}).get("controller_serial"):
+            return "awaiting_controller_identity"
         return "active"
     if incident_superseded(session, event, settings=settings, until=now):
         return "obsolete"

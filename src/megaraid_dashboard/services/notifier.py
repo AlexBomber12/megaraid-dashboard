@@ -217,8 +217,10 @@ def _build_alert_message(event: Event) -> AlertMessage:
     occurred_utc = _to_aware_utc(event.occurred_at)
     occurred_utc_str = occurred_utc.strftime("%Y-%m-%d %H:%M:%S UTC")
     occurred_local_str = _format_europe_rome(occurred_utc)
+    controller = _CONTROLLER_LABEL
     summary = event.summary
     if event.category == CATEGORY:
+        controller = (event.after_json or {})["controller_serial"]
         records = notification_records(event)
         summary = batch_summary(len(records), records[0]["description"])
     body_text = (
@@ -229,7 +231,7 @@ def _build_alert_message(event: Event) -> AlertMessage:
         f"Subject:     {event.subject}\n"
         f"Summary:     {summary}\n"
         f"Occurred at: {occurred_utc_str} ({occurred_local_str})\n"
-        f"Controller:  {_CONTROLLER_LABEL}\n"
+        f"Controller:  {controller}\n"
         "\n"
         "Do not reply. This mailbox is unmonitored.\n"
     )

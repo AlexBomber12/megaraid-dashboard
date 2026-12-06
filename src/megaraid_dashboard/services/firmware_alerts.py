@@ -57,7 +57,7 @@ def record_firmware_events(
             if n > int(previous) and firmware_level(by_seq[n].event_class) == "critical"
         ]
         if critical:
-            _record_batch(session, critical, now)
+            _record_batch(session, critical, now, serial)
     set_state(session, _CURSOR, str(highest))
 
 
@@ -74,7 +74,9 @@ def batch_summary(count: int, description: str) -> str:
     return summary
 
 
-def _record_batch(session: Session, rows: list[ControllerEvent], now: datetime) -> None:
+def _record_batch(
+    session: Session, rows: list[ControllerEvent], now: datetime, serial: str
+) -> None:
     stamp = now.timestamp()
     previous = json.loads(get_state(session, _INCIDENTS) or "{}")
     recent = {k: v for k, v in previous.items() if stamp - v[0] < SUPPRESS_MINUTES * 60}
@@ -98,6 +100,7 @@ def _record_batch(session: Session, rows: list[ControllerEvent], now: datetime) 
         subject="Controller log",
         summary=batch_summary(len(rows), rows[0].description),
         after={
+            "controller_serial": serial,
             "records": [row.model_dump() for row in rows],
             "notify_sequences": admitted,
             "deliver": bool(admitted),
