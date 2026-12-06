@@ -11,6 +11,11 @@
 
 # Operator control coverage and safety contract
 
+On Events, the source links and Refresh use authenticated GET routes. Opening Controller
+or refreshing issues one fixed read, `/c0 show events type=latest=100`. The browser
+test in `tests/e2e/test_events_page.py` checks the read count after navigation, an idle
+interval, refresh and return to Dashboard. No background job polls the firmware log.
+
 The following source-relocation/disclosure inventory is historical evidence from
 #150-152; #154 replaces one-value disclosures with visible technical fields and
 collapses inapplicable drive actions. Current controls are catalogued in
