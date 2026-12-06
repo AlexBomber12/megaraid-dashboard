@@ -11,11 +11,10 @@
 
 # Operator control coverage and safety contract
 
-On Events, opening Controller, switching numbered pages and each eligible refresh issue the same authenticated
-read, `/c0 show events type=latest=1000`. The shared browser refresh runs every 30 seconds
-while visible and idle. `tests/e2e/test_events_page.py` verifies that the view retains
-the last successful result on failure, recovers on the next poll and stops reading the
-controller after navigation back to Dashboard.
+Opening All or Controller reads `/c0 show events type=latest=1000` through the authenticated
+controller-log endpoint. Each visible-tab refresh repeats that read. Load Older Events uses
+the already-read firmware window and the Dashboard database cursor. Dashboard alone skips
+the firmware read. Chromium covers mixed sources, repeated messages, outages and live arrivals.
 
 The following source-relocation/disclosure inventory is historical evidence from
 #150-152; #154 replaces one-value disclosures with visible technical fields and
@@ -110,7 +109,7 @@ exact argument tuples in `tests/safety/scenarios.py`.
 | ROC ranges 1h/24h/7d/30d | GET `/controller/roc-history?range_hours=1/24/168/720` | Controller page, active tab switches. No POST. | Existing controller browser suite plus availability suite |
 | Drive history ranges 7d/30d/365d | GET `/drives/{e}/{s}/charts?range_days=...` with captured identity | Drive page requires snapshot; identity anchors chart; active range switches. No POST. | Availability browser suite, existing drive chart/web tests |
 | Table sort: Slot, Model, State, Temp, Size, Media Errors, Other Errors, Predictive | Local sort only; ascending/descending aria state | Drive rows exist. No HTTP write and no database change. | Availability browser suite and existing table/layout tests |
-| All Events reset; Operator Actions quick filter; severity chips; category chips (only categories with events, plus any selected one, with counts and display names); Load Older Events; event slot links | GET `/events`, query filters and `/partials/events` cursor | Empty/nonempty events; older button only with next cursor; slot links only for recognized slot references. Operator Actions selects all eight legacy `/audit` categories and keeps the Events title. All Events clears severity and category filters. Display names never change stored categories or query values. Filters persist through URLs, pagination and live polling, including empty-to-populated updates. Actor, timestamp, result and message stay visible. No POST or controller command. | `tests/e2e/test_events_page.py`, availability suite, existing events pagination/filter/slot-link route tests |
+| Reset filters; Operator Actions quick filter; severity chips; category chips (only categories with events, plus any selected one, with counts and display names); Load Older Events; event slot links | GET `/events`, query filters and `/partials/events` cursor | Empty/nonempty events; older button only with next cursor; slot links only for recognized slot references. Operator Actions selects all eight legacy `/audit` categories and keeps the Events title. Reset filters clears severity and category filters. Display names never change stored categories or query values. Filters persist through URLs, pagination and live polling, including empty-to-populated updates. Actor, timestamp, result and message stay visible. No POST or controller command. | `tests/e2e/test_events_page.py`, availability suite, existing events pagination/filter/slot-link route tests |
 | Maintenance hint links; foreign Back to Controller; native disclosure summaries | GET fragment/page navigation or local expansion | Conditional hints when inactive, absent foreign back-link, Configuration/Changes Array State disclosures and wizard steps | Source inventory plus browser cancel/navigation coverage |
 
 ## Failure contract and isolation

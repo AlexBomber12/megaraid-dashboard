@@ -45,6 +45,7 @@ from megaraid_dashboard.services.audit import (
     AUDIT_CATEGORY_DRIVE_SPIN_DOWN,
     record_operator_action,
 )
+from megaraid_dashboard.services.controller_clock import controller_event_time
 from megaraid_dashboard.services.controller_detail import (
     ControllerDetailViewModel,
     load_controller_detail_view_model,
@@ -4010,58 +4011,43 @@ def drive_charts(
 
 
 @router.get("/events/controller", name="controller_events")
-def controller_events(request: Request, page: int = 1, anchor: str = "") -> Response:
+def controller_events(request: Request) -> RedirectResponse:
+    return RedirectResponse(f"{request.url_for('events').path}?source=controller", status_code=302)
+
+
+@router.get("/partials/controller-log", name="controller_log_feed")
+def controller_log_feed(request: Request) -> JSONResponse:
     settings: Settings = request.app.state.settings
-    error = None
+    headers = {"Cache-Control": "no-store"}
     try:
         records = read_event_log(settings.storcli_path, use_sudo=settings.storcli_use_sudo)
     except StorcliError as exc:
-        records = []
-        error = str(exc)
-    # Older pages share the first sequence of the browsing window. New firmware
-    # entries can then arrive without shifting records across page boundaries.
-    browsing_history = page > 1
-    expired = False
-    if page > 1 and anchor and records:
-        for index, event in enumerate(records):
-            if event.sequence == anchor:
-                records = records[index:]
-                break
-        else:
-            expired = True
-    page_size = 50
-    total = len(records)
-    pages = max(1, (total + page_size - 1) // page_size)
-    page = min(max(1, page), pages)
-    start = (page - 1) * page_size
-    return TEMPLATES.TemplateResponse(
-        request=request,
-        name="pages/controller_events.html",
-        status_code=503 if error else 200,
-        headers={"Cache-Control": "no-store"},
-        context={
-            "active_nav": "events",
-            "controller_log": True,
-            "current_utc_label": _current_utc_label(),
-            "static_asset_version": _static_asset_version(),
-            "system_health": _load_system_health(request),
-            "records": records[start : start + page_size],
-            "anchor": records[0].sequence if records else "",
-            "expired": expired,
-            "browsing_history": browsing_history,
-            "page": page,
-            "pages": pages,
-            "first": start + 1,
-            "last": min(start + page_size, total),
-            "total": total,
-            "error": error,
-        },
+        return JSONResponse({"error": str(exc)}, status_code=503, headers=headers)
+    with _session(request) as session:
+        basis = session.scalar(
+            select(ControllerSnapshot.raw_json["clock_basis"].as_string())
+            .order_by(ControllerSnapshot.captured_at.desc())
+            .limit(1)
+        )
+    return JSONResponse(
+        [
+            {
+                "sequence": r.sequence,
+                "time": r.time,
+                "code": r.code,
+                "description": r.description,
+                "occurred_at": controller_event_time(r.time, basis),
+            }
+            for r in records
+        ],
+        headers=headers,
     )
 
 
 @router.get("/events", name="events")
 def events(
     request: Request,
+    source: Literal["all", "dashboard", "controller"] | None = None,
     before_occurred_at: str | None = None,
     before_id: str | None = None,
     since: str | None = None,
@@ -4084,6 +4070,20 @@ def events(
         )
 
     categories, severities = _event_filter_values(request)
+    if source == "controller":
+        return TEMPLATES.TemplateResponse(
+            request=request,
+            name="pages/events.html",
+            context={
+                "active_nav": "events",
+                "system_health": _load_system_health(request),
+                "static_asset_version": _static_asset_version(),
+                "current_utc_label": _current_utc_label(),
+                "view_model": EventsFragmentViewModel(
+                    events=(), next_cursor=None, is_first_page=True
+                ),
+            },
+        )
     view_model = _load_events_page(request, categories=categories, severities=severities)
     response = TEMPLATES.TemplateResponse(
         request=request,
@@ -4155,7 +4155,7 @@ def _events_fragment_response(
     render_events_since_oob = since_id is not None
     with _session(request) as session:
         if since_id is not None:
-            if since_id == 0:
+            if since_id == 0 and request.query_params.get("feed") != "1":
                 page_view_model = load_events_page(
                     session,
                     page_size=EVENTS_PAGE_SIZE,
@@ -4183,6 +4183,7 @@ def _events_fragment_response(
                     categories=categories,
                     severities=severities,
                     since=since_id,
+                    ascending_ids=request.query_params.get("feed") == "1",
                 )
             template_name = "partials/events_data.html"
         elif cursor is None:
@@ -4212,7 +4213,7 @@ def _events_fragment_response(
         name=template_name,
         context={
             "active_nav": "events",
-            "events_poll_since": max(since_id or 0, view_model.latest_event_id),
+            "events_poll_since": max([since_id or 0, *(row.id for row in view_model.events)]),
             "render_events_data_oob": render_events_data_oob,
             "render_events_load_more_oob": render_events_load_more_oob,
             "render_events_poller_oob": render_events_poller_oob,
@@ -4554,7 +4555,7 @@ def _events_filter_context(
         ),
         "quick_filter_chips": (
             FilterChip(
-                label="All Events",
+                label="Reset filters",
                 value="all",
                 active=not categories and not severities,
                 href=_events_query_path(
@@ -4654,6 +4655,8 @@ def _events_query_path(
     query_items.extend(("severity", severity) for severity in severities)
     query_items.extend(("category", category) for category in categories)
     query_items.extend(extra)
+    if request.query_params.get("source") == "dashboard":
+        query_items.append(("source", "dashboard"))
     path = str(request.url_for(route_name).path)
     if not query_items:
         return path

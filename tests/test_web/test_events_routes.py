@@ -60,10 +60,10 @@ def test_events_empty_database_renders_empty_state_without_load_more() -> None:
     assert response.status_code == 200
     assert "Waiting for first metrics collection" in response.text
     assert "No events recorded yet." in response.text
-    assert "Load Older Events" not in response.text
+    assert 'class="button" hidden>Load Older Events' in response.text
     assert 'id="events-data"' in response.text
     assert 'id="events-pagination"' in response.text
-    assert 'hx-trigger="every 30s"' in response.text
+    assert "events-feed.js" in response.text
     assert partial_response.status_code == 200
     assert "Waiting for first metrics collection" in partial_response.text
     assert "No events recorded yet." in partial_response.text
@@ -100,11 +100,10 @@ def test_events_page_renders_timeline_and_load_more_state(
     assert "<thead>" not in response.text
     assert "drive-table" not in response.text
     assert f">{expected_subject}<" in response.text
-    assert ("Load Older Events" in response.text) is expect_load_more
+    assert ('class="button" hidden>Load Older Events' not in response.text) is expect_load_more
     assert response.text.count('id="events-pagination"') == 1
-    assert 'id="events-poller"' in response.text
-    assert 'hx-trigger="every 30s"' in response.text
-    assert 'hx-swap="none"' in response.text
+    assert "data-poll-url" in response.text
+    assert "events-feed.js" in response.text
     if expect_load_more:
         assert "/partials/events" in response.text
         assert "before_occurred_at=" in response.text
@@ -229,7 +228,7 @@ def test_events_category_filter_is_preserved_across_partial_requests() -> None:
     assert refresh_response.status_code == 200
     assert pagination_response.status_code == 200
     assert "category=cv_state" in initial_page_response.text
-    assert "since=" in initial_page_response.text
+    assert "data-poll-url" in initial_page_response.text
     assert "category=cv_state" in refresh_response.text
     assert "since=" in refresh_response.text
     assert "cachevault-51" in refresh_response.text
@@ -575,68 +574,34 @@ def test_controller_log_authentication_reads_and_errors() -> None:
     with (
         patch(
             "megaraid_dashboard.web.routes.read_event_log",
-            side_effect=[
-                [row, row.model_copy(update={"sequence": "0x08", "time": "09:09"})],
-                [],
-                StorcliError("Read failed"),
-            ],
+            side_effect=[[row], [], StorcliError("Read failed")],
         ) as read,
         TestClient(create_app()) as client,
     ):
-        assert client.get("/events/controller").status_code == 401
-        assert client.get("/events", headers=TEST_AUTH_HEADER).status_code == 200
-        read.assert_not_called()
+        assert client.get("/partials/controller-log").status_code == 401
         result = client.get("/events/controller", headers=TEST_AUTH_HEADER)
+        assert result.url.params["source"] == "controller"
         assert result.status_code == 200
+        read.assert_not_called()
+        result = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
+        assert result.json() == [{**row.model_dump(), "occurred_at": None}]
         assert result.headers["cache-control"] == "no-store"
-        assert result.text.count("<td>&lt;test&gt;</td>") == 2
-        assert "Entries 1 to 2 of 2" in result.text
-        assert result.text.count("<table ") == 1
-        assert "0x08" in result.text
-        assert "&lt;test&gt;" in result.text
-        assert 'id="events-poller"' not in result.text
-        assert 'id="controller-events"' in result.text
-        assert 'data-live-refresh="off"' not in result.text
-        empty = client.get("/events/controller", headers=TEST_AUTH_HEADER)
-        assert "No events recorded by the controller" in empty.text
-        failure = client.get("/events/controller", headers=TEST_AUTH_HEADER)
+        assert client.get("/partials/controller-log", headers=TEST_AUTH_HEADER).json() == []
+        failure = client.get("/partials/controller-log", headers=TEST_AUTH_HEADER)
         assert failure.status_code == 503
-        assert "Controller log unavailable" in failure.text
-        assert "No events recorded by the controller" not in failure.text
-        assert read.call_count == 3
+        assert failure.json() == {"error": "Read failed"}
 
 
-@pytest.mark.parametrize(
-    ("count", "page", "anchor", "first", "last", "total", "expired"),
-    [
-        (1, -8, "", 1, 1, 1, False),
-        (50, 2, "", 1, 50, 50, False),
-        (51, 2, "", 51, 51, 51, False),
-        (1000, 999, "1", 951, 1000, 1000, False),
-        (1000, 2, "3", 51, 100, 998, False),
-        (1000, 2, "expired", 51, 100, 1000, True),
-    ],
-)
-def test_controller_log_page_boundaries(
-    count: int, page: int, anchor: str, first: int, last: int, total: int, expired: bool
-) -> None:
-    from unittest.mock import patch
-
-    from megaraid_dashboard.storcli.event_log import ControllerEvent
-
-    records = [
-        ControllerEvent(sequence=str(i + 1), time="12:30", code="42", description="Repeated")
-        for i in range(count)
-    ]
-    with (
-        patch("megaraid_dashboard.web.routes.read_event_log", return_value=records),
-        TestClient(create_app()) as client,
-    ):
-        result = client.get(
-            "/events/controller", params={"page": page, "anchor": anchor}, headers=TEST_AUTH_HEADER
-        )
-    assert result.status_code == 200
-    assert f"Entries {first} to {last} of {total}" in result.text
-    sequences = re.findall(r"<tr><td>(\d+)</td>", result.text)
-    assert sequences == [str(i + count - total) for i in range(first, last + 1)]
-    assert ("Earlier entries have left" in result.text) == expired
+def test_feed_poll_drains_bursts_in_id_order_and_preserves_source() -> None:
+    app = create_app()
+    with TestClient(app, headers=TEST_AUTH_HEADER) as client:
+        _insert_app_events(app, count=53)
+        page = client.get("/events?source=dashboard")
+        assert "source=dashboard" in page.text
+        assert 'data-source="dashboard"' in page.text
+        first = client.get("/partials/events?since=0&feed=1&source=dashboard")
+        ids = re.findall(r'data-event-id="(\d+)"', first.text)
+        assert ids == [str(i) for i in range(1, 51)]
+        assert "since=50" in first.text
+        second = client.get("/partials/events?since=50&feed=1&source=dashboard")
+        assert re.findall(r'data-event-id="(\d+)"', second.text) == ["51", "52", "53"]

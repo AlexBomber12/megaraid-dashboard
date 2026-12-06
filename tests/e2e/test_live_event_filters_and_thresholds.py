@@ -59,8 +59,7 @@ def test_excluded_event_updates_categories_and_quiet_poll_preserves_navigation(
     assert 'id="events-filters"' in update.value.text()
     expect(filters).to_contain_text("SMART Alert 1")
     expect(page.get_by_text("excluded-new-event", exact=True)).to_have_count(0)
-    poll_url = page.locator("#events-poller").get_attribute("hx-get")
-    assert poll_url is not None
+    poll_url = update.value.url
     assert all(part in poll_url for part in query.split("&"))
     page.evaluate("window.currentEventFilters = document.getElementById('events-filters')")
     with page.expect_response(lambda response: "/partials/events?" in response.url) as quiet:

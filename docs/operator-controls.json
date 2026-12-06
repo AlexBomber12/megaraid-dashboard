@@ -2,15 +2,15 @@
   "src/megaraid_dashboard/templates/pages/controller_detail.html": [
     "<a href=\"{{ request.url_for('overview').path }}\">"
   ],
-  "src/megaraid_dashboard/templates/pages/controller_events.html": [
-    "<a aria-label=\"Page {{ number }}\" href=\"{{ request.url_for('controller_events').path }}{% if number != 1 %}?page={{ number }}&amp;anchor={{ anchor|urlencode }}{% endif %}\">",
-    "<a href=\"{{ request.url_for('controller_events').path }}\">"
-  ],
   "src/megaraid_dashboard/templates/pages/drive_detail_v2.html": [
     "<a href=\"{{ request.url_for('overview').path }}\">",
     "<a href=\"{{ request.url_for('drives').path }}\">",
     "<a class=\"drive-nav__link\" aria-label=\"Previous drive\" {% if view_model.prev_drive_url %}href=\"{{ view_model.prev_drive_url }}\"{% else %}aria-disabled=\"true\"{% endif %}>",
     "<a class=\"drive-nav__link\" aria-label=\"Next drive\" {% if view_model.next_drive_url %}href=\"{{ view_model.next_drive_url }}\"{% else %}aria-disabled=\"true\"{% endif %}>"
+  ],
+  "src/megaraid_dashboard/templates/pages/events.html": [
+    "<button type=\"button\" class=\"button\" data-new-events hidden>",
+    "<button id=\"events-load-more\" type=\"button\" class=\"button\" {% if not cursor or source == 'controller' %}hidden{% endif %}>"
   ],
   "src/megaraid_dashboard/templates/pages/foreign_config.html": [
     "<a href=\"{{ request.url_for('overview').path }}\">",
@@ -119,7 +119,7 @@
     "<a class=\"drive-tile-v2 drive-tile-v2--{{ tile.tile_severity }}\" data-physical-slot=\"{{ tile.slot_label }}\" href=\"{{ root_path }}{{ tile.detail_url }}\" >"
   ],
   "src/megaraid_dashboard/templates/partials/event_sources.html": [
-    "<a class=\"filter-chip{% if selected %} filter-chip--active{% endif %}\" href=\"{{ request.url_for(route).path }}\"{% if selected %} aria-current=\"page\"{% endif %}>"
+    "<a class=\"filter-chip{% if source == value %} filter-chip--active{% endif %}\" href=\"{{ request.url_for('events').path }}{% if value != 'all' %}?source={{ value }}{% endif %}\"{% if source == value %} aria-current=\"page\"{% endif %}>"
   ],
   "src/megaraid_dashboard/templates/partials/events_data.html": [
     "<button id=\"events-load-more\" class=\"button\" type=\"button\" hx-get=\"{{ events_partial_filter_state }}{{ events_query_separator(events_partial_filter_state) }}before_occurred_at={{ cursor.before_occurred_at_iso | urlencode }}&before_id={{ cursor.before_id }}\" hx-target=\"#events-list\" hx-swap=\"beforeend\" >",

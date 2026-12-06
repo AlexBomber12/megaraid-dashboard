@@ -126,7 +126,7 @@ def test_operator_actions_preserve_filters_records_pagination_and_polling(
     for key, values in expected_filters.items():
         assert query[key] == values
     expect(page.locator("[data-event-id]")).to_have_count(57)
-    expect(page.get_by_role("button", name="Load Older Events")).to_have_count(0)
+    expect(page.get_by_role("button", name="Load Older Events")).to_be_hidden()
     for index in range(57):
         row = page.locator("[data-event-id]").filter(has_text=f"Action {index}:")
         expect(row).to_contain_text(f"Action {index}: result=failed; controller busy")
@@ -153,6 +153,7 @@ def test_operator_actions_preserve_filters_records_pagination_and_polling(
     query = parse_qs(urlsplit(poll.value.url).query)
     for key, values in expected_filters.items():
         assert query[key] == values
+    page.get_by_role("button", name="1 new event", exact=True).click()
     expect(page.locator("[data-event-id]")).to_have_count(58)
     expect(page.locator("#events-list").locator("li").first).to_contain_text("Action 57:")
     expect(page.locator("#events-list")).not_to_contain_text("Unrelated drive event")
@@ -160,9 +161,9 @@ def test_operator_actions_preserve_filters_records_pagination_and_polling(
     assert page.url == filter_url
     expect(page.get_by_role("heading", name="Events", exact=True)).to_be_visible()
 
-    page.get_by_role("link", name="All Events", exact=True).click()
+    page.get_by_role("link", name="Reset filters", exact=True).click()
     assert page.url == f"{live_server}/events"
-    expect(page.get_by_role("link", name="All Events", exact=True)).to_have_attribute(
+    expect(page.get_by_role("link", name="Reset filters", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
     expect(quick_filter).to_have_attribute("aria-pressed", "false")
@@ -194,14 +195,15 @@ def test_empty_operator_filter_poll_keeps_events_title_and_reset(
     )
     expect(page.locator("#events-list")).not_to_contain_text("Unrelated drive event")
     assert page.url == filter_url
-    page.get_by_role("link", name="All Events", exact=True).click()
+    page.get_by_role("link", name="Reset filters", exact=True).click()
     expect(page.locator("[data-event-id]")).to_have_count(3)
     expect(page.locator("#events-list")).to_contain_text("Unrelated drive event")
 
 
-def test_controller_source_updates_automatically_and_recovers(
+def test_one_feed_loads_one_batch_per_click_and_keeps_history(
     authenticated_page: Page,
     live_server: str,
+    snapshot_with_drives: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from unittest.mock import Mock
@@ -209,71 +211,177 @@ def test_controller_source_updates_automatically_and_recovers(
     from megaraid_dashboard.storcli.event_log import ControllerEvent
     from megaraid_dashboard.storcli.exceptions import StorcliError
 
-    row = ControllerEvent(sequence="42", time="12:30", code="0x10", description="Drive online")
-    read = Mock(return_value=[row])
+    records = [
+        ControllerEvent(
+            sequence=str(i), time="120 s after controller reboot", code="42", description="Repeated"
+        )
+        for i in range(120, 0, -1)
+    ]
+    read = Mock(return_value=records)
     monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
+    _add_events(snapshot_with_drives, start=0, count=61)
     page = authenticated_page
     page.clock.install()
     page.goto(f"{live_server}/events")
-    source = page.get_by_role("navigation", name="Event source")
-    read.assert_not_called()
-    source.get_by_role("link", name="Controller").click()
-    expect(page.get_by_role("cell", name="Drive online")).to_be_visible()
-    read.assert_called_once()
-    expect(page.get_by_role("link", name="Refresh", exact=True)).to_have_count(0)
+    feed = page.locator("#events-list")
+    items = feed.locator("li")
+    older = page.get_by_role("button", name="Load Older Events")
+    expect(
+        page.get_by_role("navigation", name="Event source").get_by_role(
+            "link", name="All", exact=True
+        )
+    ).to_have_attribute("aria-current", "page")
+    expect(items).to_have_count(50)
+    first = items.all_text_contents()
+    older.click()
+    expect(items).to_have_count(100)
+    assert items.all_text_contents()[:50] == first
+    older.click()
+    expect(items).to_have_count(150)
+    assert read.call_count == 1
+    expect(feed.locator("[data-sequence]")).to_have_count(87)
     read.side_effect = StorcliError("Temporary read failure")
-    with page.expect_response(lambda r: r.url.endswith("/events/controller") and r.status == 503):
+    with page.expect_response(lambda r: "/partials/controller-log" in r.url and r.status == 503):
         page.clock.fast_forward(30_000)
-    expect(page.locator("[data-live-status]")).to_have_attribute("data-state", "stale")
-    expect(page.get_by_role("cell", name="Drive online")).to_be_visible()
+    expect(page.get_by_text("Controller log unavailable. Retrying.")).to_be_visible()
+    expect(items).to_have_count(150)
     read.side_effect = None
-    read.return_value = []
+    records.insert(0, records[0].model_copy(update={"sequence": "121"}))
+    _add_events(snapshot_with_drives, start=62, count=1)
     page.clock.fast_forward(30_000)
-    expect(page.get_by_text("No events recorded by the controller.")).to_be_visible()
-    assert read.call_count == 3
+    new = page.get_by_role("button", name="4 new events")
+    expect(new).to_be_visible()
+    expect(items).to_have_count(150)
+    new.click()
+    expect(items).to_have_count(154)
+    older.click()
+    expect(items).to_have_count(187)
+    expect(older).to_be_hidden()
+    assert (
+        len(
+            set(
+                feed.locator("[data-sequence]").evaluate_all(
+                    "(nodes) => nodes.map(n => n.dataset.sequence)"
+                )
+            )
+        )
+        == 121
+    )
+    source = page.get_by_role("navigation", name="Event source")
+    source.get_by_role("link", name="Controller").click()
+    expect(items).to_have_count(50)
+    expect(feed.locator("[data-event-id]")).to_have_count(0)
+    older.click()
+    expect(items).to_have_count(100)
     source.get_by_role("link", name="Dashboard").click()
-    expect(page.locator("#events-poller")).to_be_attached()
+    expect(items).to_have_count(50)
+    calls = read.call_count
     page.clock.fast_forward(30_000)
-    assert read.call_count == 3
+    assert read.call_count == calls
 
 
-def test_controller_log_pages_retain_history_on_refresh(
-    authenticated_page: Page, live_server: str, monkeypatch: pytest.MonkeyPatch
+def test_all_interleaves_dated_firmware_and_dashboard_rows(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from sqlalchemy import update
+
+    from megaraid_dashboard.db import ControllerSnapshot
     from megaraid_dashboard.storcli.event_log import ControllerEvent
 
+    _add_events(snapshot_with_drives, start=0, count=120)
+    engine = get_engine(snapshot_with_drives)
+    with get_sessionmaker(engine)() as session, session.begin():
+        session.execute(update(ControllerSnapshot).values(raw_json={"clock_basis": "utc"}))
+    engine.dispose()
     records = [
-        ControllerEvent(sequence=str(i), time="12:30", code="42", description="Repeated")
-        for i in range(103, 0, -1)
+        ControllerEvent(
+            sequence=str(i),
+            time=(datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=i, seconds=30)).strftime(
+                "%a %b %d %H:%M:%S %Y"
+            ),
+            code="42",
+            description="Repeated",
+        )
+        for i in reversed(range(120))
     ]
     monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
     page = authenticated_page
-    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{live_server}/events")
+    feed = page.locator("#events-list")
+    expect(feed.locator("[data-sequence]")).to_have_count(24)
+    expect(feed.locator("li").nth(2)).to_have_attribute("data-sequence", "119")
+    expect(feed.locator("li").nth(3)).to_contain_text("Action 119:")
+    for expected in [100, 150, 200, 242]:
+        page.get_by_role("button", name="Load Older Events").click()
+        expect(feed.locator("li")).to_have_count(expected)
+    times = feed.locator("time").evaluate_all("(nodes) => nodes.map(n => Date.parse(n.dateTime))")
+    assert len(times) == 242
+    assert times == sorted(times, reverse=True)
+
+
+def test_feed_reorders_existing_firmware_after_first_clock_calibration(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import update
+
+    from megaraid_dashboard.db import ControllerSnapshot
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    _add_events(snapshot_with_drives, start=0, count=60)
+    records = [
+        ControllerEvent(
+            sequence="1", time="Sun Dec  6 14:00:35 2026", code="42", description="Firmware"
+        )
+    ]
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", lambda *a, **kw: records)
+    page = authenticated_page
     page.clock.install()
-    page.goto(f"{live_server}/events/controller")
-    log = page.locator("#controller-events")
-    expect(log.get_by_role("table")).to_have_count(1)
-    seq = log.locator("tbody tr td:first-child")
-    expect(seq).to_have_text([str(i) for i in range(103, 53, -1)])
-    page.get_by_role("link", name="Page 2", exact=True).click()
-    expect(seq).to_have_text([str(i) for i in range(53, 3, -1)])
-    records.insert(0, records[0].model_copy(update={"sequence": "104"}))
-    with page.expect_response(lambda r: "page=2" in r.url and r.status == 200):
-        page.clock.fast_forward(30_000)
-    expect(log.locator("[aria-current=page]")).to_have_text("2")
-    expect(seq).to_have_text([str(i) for i in range(53, 3, -1)])
-    page.get_by_role("link", name="Page 3", exact=True).click()
-    expect(seq).to_have_text(["3", "2", "1"])
-    page.go_back()
-    expect(seq.first).to_have_text("53")
-    page.get_by_role("link", name="Page 1", exact=True).click()
-    expect(seq.first).to_have_text("104")
-    page.get_by_role("link", name="Page 2", exact=True).click()
-    expect(seq.first).to_have_text("54")
-    del records[50:]
-    records.insert(0, records[0].model_copy(update={"sequence": "105"}))
-    page.reload()
-    expect(seq.first).to_have_text("104")
-    page.get_by_role("link", name="Return to latest events").click()
-    expect(seq.first).to_have_text("105")
-    expect(log.get_by_role("table")).to_have_count(1)
+    page.goto(f"{live_server}/events")
+    items = page.locator("#events-list li")
+    expect(items).to_have_count(50)
+    engine = get_engine(snapshot_with_drives)
+    with get_sessionmaker(engine)() as session, session.begin():
+        session.execute(update(ControllerSnapshot).values(raw_json={"clock_basis": "utc"}))
+    engine.dispose()
+    page.clock.fast_forward(30_000)
+    expect(items.first).to_have_attribute("data-sequence", "1")
+    expect(items.first.locator("time")).to_have_attribute("datetime", "2026-12-06T14:00:35+00:00")
+    expect(page.locator("li[data-sequence='1']")).to_have_count(1)
+
+
+def test_first_controller_recovery_only_announces_firmware(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import Mock
+
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+    from megaraid_dashboard.storcli.exceptions import StorcliError
+
+    read = Mock(side_effect=StorcliError("Unavailable"))
+    monkeypatch.setattr("megaraid_dashboard.web.routes.read_event_log", read)
+    _add_events(snapshot_with_drives, start=0, count=150)
+    page = authenticated_page
+    page.clock.install()
+    page.goto(f"{live_server}/events")
+    expect(page.get_by_text("Controller log unavailable. Retrying.")).to_be_visible()
+    page.get_by_role("button", name="Load Older Events").click()
+    expect(page.locator("li[data-event-id]")).to_have_count(100)
+    read.side_effect = None
+    read.return_value = [
+        ControllerEvent(
+            sequence="1", time="10 s after controller reboot", code="42", description="Recovered"
+        )
+    ]
+    page.clock.fast_forward(30_000)
+    page.get_by_role("button", name="1 new event", exact=True).click()
+    expect(page.locator("li[data-sequence]")).to_have_text(re.compile("Recovered"))
+    expect(page.locator("li[data-event-id]")).to_have_count(100)

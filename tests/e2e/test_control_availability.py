@@ -167,7 +167,8 @@ def test_read_only_controls_never_post_or_mutate(
         expect(chips.nth(index)).to_have_attribute("aria-pressed", "false")
     page.get_by_role("button", name="Refresh now").click()
     assert posts == []
-    assert fake_storcli.calls == []
+    assert fake_storcli.calls
+    assert all(call == ["/c0", "show", "events", "type=latest=1000"] for call in fake_storcli.calls)
     assert database_observation(snapshot_with_drives) == before
 
 

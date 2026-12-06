@@ -164,6 +164,7 @@ def load_events_fragment(
     severities: tuple[str, ...] = (),
     category: str | None = None,
     since: int | None = None,
+    ascending_ids: bool = False,
     controller_label: str = _CONTROLLER_LABEL,
 ) -> EventsFragmentViewModel:
     del controller_label
@@ -189,6 +190,8 @@ def load_events_fragment(
         statement = statement.where(Event.severity.in_(severity_filters))
     if since is not None:
         statement = statement.where(Event.id > since)
+        if ascending_ids:
+            statement = statement.order_by(None).order_by(Event.id)
     if resolved_before_occurred_at is not None and before_id is not None:
         statement = statement.where(
             or_(
