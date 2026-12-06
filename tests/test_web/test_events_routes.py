@@ -562,3 +562,35 @@ def _insert_app_event(
         event.occurred_at = occurred_at
         session.commit()
         return _InsertedEvent(id=event.id, occurred_at=event.occurred_at)
+
+
+def test_controller_log_authentication_manual_reads_and_errors() -> None:
+    from unittest.mock import patch
+
+    from megaraid_dashboard.storcli import StorcliError
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    row = ControllerEvent(sequence="0x09", time="09:10", code="0x12", description="<test>")
+    with (
+        patch(
+            "megaraid_dashboard.web.routes.read_event_log",
+            side_effect=[[row], [], StorcliError("Read failed")],
+        ) as read,
+        TestClient(create_app()) as client,
+    ):
+        assert client.get("/events/controller").status_code == 401
+        assert client.get("/events", headers=TEST_AUTH_HEADER).status_code == 200
+        read.assert_not_called()
+        result = client.get("/events/controller", headers=TEST_AUTH_HEADER)
+        assert result.status_code == 200
+        assert result.headers["cache-control"] == "no-store"
+        assert "&lt;test&gt;" in result.text
+        assert 'id="events-poller"' not in result.text
+        assert 'data-live-refresh="off"' in result.text
+        empty = client.get("/events/controller", headers=TEST_AUTH_HEADER)
+        assert "No events recorded by the controller" in empty.text
+        failure = client.get("/events/controller", headers=TEST_AUTH_HEADER)
+        assert failure.status_code == 503
+        assert "Controller log unavailable" in failure.text
+        assert "No events recorded by the controller" not in failure.text
+        assert read.call_count == 3

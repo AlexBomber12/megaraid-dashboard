@@ -1,0 +1,32 @@
+{% extends "layouts/base.html" %}
+{% block title %}Controller events - MegaRAID Dashboard{% endblock %}
+{% block body_attrs %} data-live-refresh="off"{% endblock %}
+{% block content %}
+  <div class="page-stack">
+    <section class="page-title"><h1>Events</h1></section>
+    {% include "partials/event_sources.html" %}
+    <section class="page-stack" aria-label="Controller event log">
+      <div>
+        <h2>Controller event log</h2>
+        <p>Latest 100 entries · Controller time</p>
+        <a class="button" href="{{ request.url_for('controller_events').path }}">Refresh</a>
+      </div>
+      {% if error %}
+        <p role="alert">Controller log unavailable. {{ error }}</p>
+      {% elif records %}
+        <div class="data-table-container">
+          <table class="data-table data-table--compact">
+            <thead><tr><th>Sequence</th><th>Controller time</th><th>Code</th><th>Description</th></tr></thead>
+            <tbody>
+              {% for event in records %}
+                <tr><td>{{ event.sequence }}</td><td>{{ event.time }}</td><td>{{ event.code }}</td><td>{{ event.description }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p>No events recorded by the controller.</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

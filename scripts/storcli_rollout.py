@@ -35,6 +35,7 @@ from megaraid_dashboard.storcli import (
     parse_virtual_drives,
     run_storcli,
 )
+from megaraid_dashboard.storcli.event_log import EVENT_LOG_ARGS
 from megaraid_dashboard.storcli.parser import validate_complete_inventory
 from megaraid_dashboard.storcli.policy import load_policy
 
@@ -55,6 +56,7 @@ READS = (
     "/c0/vall show cc J",
     *(f"/c0/e252/s{slot} show {probe} J" for slot in range(8) for probe in ("all", "rebuild")),
 )
+AUTHORIZED_READS = (*READS, " ".join(EVENT_LOG_ARGS))
 OPTIONAL = {"/c0/bbu show all J", "/c0/fall show all J"}
 
 
@@ -132,7 +134,7 @@ def policy(binary: Path) -> str:
     """Render exact commands, never wildcard arguments or write permissions."""
     if binary not in {STAGED, ORIGINAL}:
         raise ValueError("Only the two recorded binary selections are supported")
-    commands = ", \\\n  ".join(f"{binary} {command}" for command in READS)
+    commands = ", \\\n  ".join(f"{binary} {command}" for command in AUTHORIZED_READS)
     return (
         f"Cmnd_Alias MEGARAID_RO_READS = {commands}\n"
         "megaraid ALL=(root) NOPASSWD: MEGARAID_RO_READS\n"
@@ -141,14 +143,14 @@ def policy(binary: Path) -> str:
 
 def full_policy(inventory_path: Path) -> str:
     """Generate only the commands independently approved in the protected contract."""
-    return load_policy(str(inventory_path)).sudoers(READS)
+    return load_policy(str(inventory_path)).sudoers(AUTHORIZED_READS)
 
 
 def authorization_checks(inventory_path: Path) -> str:
     """Emit authorization-only tests. sudo -l lists permission; it never runs the command."""
     approved = load_policy(str(inventory_path))
     lines = ["#!/bin/sh", "set -eu", f"# Run as {approved.service_user}; never as root."]
-    for command in (*READS, *(item.command for item in approved.commands)):
+    for command in (*AUTHORIZED_READS, *(item.command for item in approved.commands)):
         lines.append(f"sudo -n -l -- {shlex.quote(str(STAGED))} {command} >/dev/null")
     denied = (
         f"{ORIGINAL} /c0 set alarm=on J",

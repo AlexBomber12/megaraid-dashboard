@@ -144,6 +144,7 @@ from megaraid_dashboard.storcli import (
     parse_foreign_config,
     run_storcli,
 )
+from megaraid_dashboard.storcli.event_log import read_event_log
 from megaraid_dashboard.storcli.policy import action_refusal, load_policy, replacement_refusal
 from megaraid_dashboard.storcli.runner import check_storcli_prewrite
 from megaraid_dashboard.storcli.states import normalized_state
@@ -4005,6 +4006,32 @@ def drive_charts(
         request=request,
         name="partials/drive_charts.html",
         context={"view_model": view_model},
+    )
+
+
+@router.get("/events/controller", name="controller_events")
+def controller_events(request: Request) -> Response:
+    settings: Settings = request.app.state.settings
+    error = None
+    try:
+        records = read_event_log(settings.storcli_path, use_sudo=settings.storcli_use_sudo)
+    except StorcliError as exc:
+        records = []
+        error = str(exc)
+    return TEMPLATES.TemplateResponse(
+        request=request,
+        name="pages/controller_events.html",
+        status_code=503 if error else 200,
+        headers={"Cache-Control": "no-store"},
+        context={
+            "active_nav": "events",
+            "controller_log": True,
+            "current_utc_label": _current_utc_label(),
+            "static_asset_version": _static_asset_version(),
+            "system_health": _load_system_health(request),
+            "records": records,
+            "error": error,
+        },
     )
 
 
