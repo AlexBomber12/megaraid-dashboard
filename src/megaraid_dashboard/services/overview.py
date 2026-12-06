@@ -34,6 +34,7 @@ from megaraid_dashboard.services.event_detector import (
 )
 from megaraid_dashboard.services.events import list_recent_events
 from megaraid_dashboard.services.notifier import get_notifier_health
+from megaraid_dashboard.storcli.parser import reported_bbu_state
 
 _CONTROLLER_LABEL = "LSI MegaRAID SAS9270CV-8i"
 _SEVERITY_RANK = ("critical", "warning", "info", "optimal", "neutral", "unknown")
@@ -235,7 +236,7 @@ def _load_controller_summary(
             raid_summary="Unknown",
             roc_temperature_celsius=None,
             cv_capacitance_percent=None,
-            bbu_status="Unknown",
+            bbu_status="N/A",
             errors_24h=_count_recent_warning_and_critical_events(session, now=now),
             active_operations=[],
             last_patrol_read_completed_at=None,
@@ -484,13 +485,11 @@ def _main_page_raid_summary(
 
 
 def _main_page_bbu_status(snapshot: ControllerSnapshot) -> str:
-    if snapshot.cachevault is not None and snapshot.cv_present and not snapshot.bbu_present:
+    if snapshot.cv_present or not snapshot.bbu_present:
         return "N/A"
-    if snapshot.cachevault is not None:
-        return _virtual_drive_state_label(snapshot.cachevault.state)
-    if not snapshot.bbu_present:
-        return "N/A"
-    return "Unknown"
+    raw = snapshot.raw_json or {}
+    stored = raw.get("bbu_state")
+    return stored if isinstance(stored, str) else reported_bbu_state(raw) or "Unknown"
 
 
 def _format_relative_time(value: datetime | None, *, now: datetime | None = None) -> str:
@@ -901,20 +900,6 @@ def _dominant_raid_level(virtual_drives: Sequence[VirtualDriveSnapshot]) -> str:
         return "Unknown"
     raid_levels = Counter(virtual_drive.raid_level for virtual_drive in virtual_drives)
     return sorted(raid_levels.items(), key=lambda item: (-item[1], item[0]))[0][0]
-
-
-def _virtual_drive_state_label(state: str) -> str:
-    labels = {
-        "Optl": "Optimal",
-        "Optimal": "Optimal",
-        "Pdgd": "Degraded",
-        "Partially Degraded": "Degraded",
-        "Degraded": "Degraded",
-        "Failed": "Failed",
-        "Offln": "Failed",
-        "Offline": "Failed",
-    }
-    return labels.get(state, state)
 
 
 def _event_severity_to_status(severity: str) -> str:

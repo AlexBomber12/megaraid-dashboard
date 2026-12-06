@@ -16,8 +16,13 @@
       <span class="metric-value">{% if controller.roc_temperature_celsius is not none %}{{ controller.roc_temperature_celsius }}&deg;C{% else %}N/A{% endif %}</span>
     </div>
     <div class="metric-item">
+      {% if controller.bbu_status != "N/A" %}
+      <span class="metric-label">BBU</span>
+      <span class="metric-value">{{ controller.bbu_status }}</span>
+      {% else %}
       <span class="metric-label">CacheVault</span>
       <span class="metric-value">{% if controller.cv_capacitance_percent is not none %}{{ controller.cv_capacitance_percent }}%{% else %}N/A{% endif %}</span>
+      {% endif %}
     </div>
     <div class="metric-item">
       <span class="metric-label">Errors (24h)</span>
