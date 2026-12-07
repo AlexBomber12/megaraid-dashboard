@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-SCHEMA = "0009_event_deliveries"
+SCHEMA = "0010_event_outcome"
 SERVICE = "megaraid-dashboard.service"
 ACCOUNT = "megaraid"
 SHA = re.compile(r"[0-9a-f]{40}\Z")

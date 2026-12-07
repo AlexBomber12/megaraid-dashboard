@@ -254,7 +254,7 @@ def rollout(tmp_path: Path) -> tuple[deploy.Deployment, FakeHost, Path, str]:
     with sqlite3.connect(paths.database) as connection:
         connection.executescript("""
         CREATE TABLE alembic_version (version_num TEXT);
-        INSERT INTO alembic_version VALUES ('0009_event_deliveries');
+        INSERT INTO alembic_version VALUES ('0010_event_outcome');
         CREATE TABLE system_state (key TEXT, value TEXT);
         CREATE TABLE controller_snapshots (id INTEGER, raw_json TEXT,
                                            captured_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -420,7 +420,7 @@ def test_preflight_refusals_do_not_restart_service(rollout: Any, problem: str) -
             )
     elif problem == "schema":
         with sqlite3.connect(host.paths.database) as connection:
-            connection.execute("UPDATE alembic_version SET version_num='unsupported'")
+            connection.execute("UPDATE alembic_version SET version_num='0009_event_deliveries'")
     elif problem == "later_dropin":
         (host.paths.dropins / "zzzzz-unknown.conf").write_bytes(b"override")
     else:
