@@ -17,24 +17,34 @@ CATEGORY = "controller_firmware_alert"
 SUPPRESS_MINUTES = 60
 _CURSOR = "controller_log_alert_seq"
 _SERIAL = "controller_log_alert_serial"
+_PARTIAL = "controller_log_partial_sequences"
 _INCIDENTS = "controller_log_alert_incidents"
 
 
 def record_firmware_events(
     session: Session, records: Sequence[ControllerEvent], *, serial: str, now: datetime
 ) -> None:
-    try:
-        by_seq = {
-            int(row.sequence, 16 if row.sequence.lower().startswith("0x") else 10): row
-            for row in records
-        }
-    except ValueError:
-        structlog.get_logger(__name__).warning("controller_log_invalid_sequence")
+    by_seq: dict[int, ControllerEvent] = {}
+    incomplete = False
+    for row in records:
+        try:
+            number = int(row.sequence, 16 if row.sequence.lower().startswith("0x") else 10)
+            if number < 0:
+                raise ValueError
+        except ValueError:
+            incomplete = True
+            structlog.get_logger(__name__).warning("controller_log_invalid_sequence")
+            continue
+        by_seq[number] = row
+    if incomplete and not by_seq:
         return
     highest = max(by_seq, default=-1)
     previous = get_state(session, _CURSOR)
     old_serial = get_state(session, _SERIAL)
-    if previous is None or old_serial != serial or highest < int(previous):
+    # Do not infer a reset from a damaged sample. Keep the last complete
+    # cursor and remember valid records above it until the gap is repaired.
+    partial = set(json.loads(get_state(session, _PARTIAL) or "[]"))
+    if previous is None or old_serial != serial or (not incomplete and highest < int(previous)):
         if previous is not None:
             record_event(
                 session,
@@ -48,16 +58,24 @@ def record_firmware_events(
             )
         set_state(session, _SERIAL, serial)
         set_state(session, _INCIDENTS, "{}")
-    elif highest == int(previous):
+    elif highest < int(previous):
         return
     else:
         critical = [
             by_seq[n]
             for n in sorted(by_seq, reverse=True)
-            if n > int(previous) and firmware_level(by_seq[n].event_class) == "critical"
+            if n > int(previous)
+            and n not in partial
+            and firmware_level(by_seq[n].event_class) == "critical"
         ]
         if critical:
             _record_batch(session, critical, now, serial)
+        if incomplete:
+            seen = {n for n in by_seq if n > int(previous)}
+            set_state(session, _PARTIAL, json.dumps(sorted(partial | seen)[-1000:]))
+            return
+    if partial:
+        set_state(session, _PARTIAL, "[]")
     set_state(session, _CURSOR, str(highest))
 
 

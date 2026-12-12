@@ -31,7 +31,7 @@ from tests.test_services.test_telegram_relevance import _save
 @pytest.mark.parametrize("severity", ["warning", "critical"])
 @pytest.mark.parametrize("first_delivered", [False, True])
 @pytest.mark.parametrize("tracked_and_pruned", [False, True])
-def test_sparse_controller_readings_separate_episodes_without_recovery_events(
+def test_sparse_controller_readings_separate_episodes_without_persisted_recovery(
     session: Session,
     sample_snapshot: StorcliSnapshot,
     severity: str,
@@ -60,7 +60,7 @@ def test_sparse_controller_readings_separate_episodes_without_recovery_events(
     ]
     previous = None
     events: list[Event] = []
-    recoveries: list[object] = []
+    recoveries: list[str] = []
     sender = FakeSender()
     for minutes, reading in readings:
         at = NOW + timedelta(minutes=minutes)
@@ -82,7 +82,9 @@ def test_sparse_controller_readings_separate_episodes_without_recovery_events(
             if item.category != "controller_temperature":
                 continue
             if item.severity == "info":
-                recoveries.append(item)
+                # Exercise legacy delivery history without persisting the clear.
+                assert item.outcome == "resolved"
+                recoveries.append(item.summary)
             if item.severity == severity:
                 event = _add_event(
                     session,
@@ -99,7 +101,7 @@ def test_sparse_controller_readings_separate_episodes_without_recovery_events(
         if minutes == -50 and first_delivered:
             assert _cycle(session, sender, now=at + timedelta(seconds=1)).sent == 1
     assert len(events) == 2
-    assert recoveries == []  # Adjacent-sample detector misses the gradual hysteresis clear.
+    assert recoveries == [f"RoC temperature {89 + shift} C cleared {severity} threshold"]
     boundary = 100 if severity == "critical" else 90
     assert events[-1].before_json["roc_temperature_celsius"] > boundary
     if tracked_and_pruned:

@@ -186,3 +186,28 @@ def test_device_identity(description: str, data: str, expected: str) -> None:
         f"Event Description: {description}\nEvent Data:\n{data}\nStatus = Success"
     )
     assert (parse_event_log(sample)[0].device_key or "") == expected
+
+
+def test_mixed_sequences_preserve_gap_without_replaying_alerts(session: Session) -> None:
+    now = datetime.now(UTC)
+
+    def ingest(*numbers: int) -> None:
+        record_firmware_events(session, [row(i, device=None) for i in numbers], serial="A", now=now)
+        session.commit()
+
+    ingest(10)
+    record_firmware_events(
+        session, [row(1).model_copy(update={"sequence": "-1"})], serial="A", now=now
+    )
+    ingest(-1, 8)
+    ingest(12, -1, 10)
+    ingest(12, -1, 10)
+    assert get_state(session, "controller_log_alert_seq") == "10"
+    assert len(list(session.scalars(select(Event)))) == 1
+    ingest(12, 11, 10)
+    ingest(12, 11, 10)
+    assert get_state(session, "controller_log_alert_seq") == "12"
+    assert [e.after_json["notify_sequences"] for e in session.scalars(select(Event))] == [
+        ["0xc"],
+        ["0xb"],
+    ]

@@ -4,6 +4,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
@@ -15,10 +16,12 @@ from megaraid_dashboard.config import Settings
 from megaraid_dashboard.db.dao import (
     count_events_notified_since,
     get_maintenance_state,
+    get_state,
     iter_pending_events,
     mark_event_notified,
+    set_state,
 )
-from megaraid_dashboard.db.models import Event
+from megaraid_dashboard.db.models import Event, EventDelivery
 from megaraid_dashboard.services.firmware_alerts import (
     CATEGORY,
     SUPPRESS_MINUTES,
@@ -31,6 +34,8 @@ _LOG = structlog.get_logger(__name__)
 
 _LOCK_PATH_DEFAULT = "/tmp/megaraid-dashboard-notifier.lock"
 _SUBJECT_MAX_LENGTH = 200
+_SMTP_RESUME = "smtp_resume_event_id"
+_SMTP_BUDGET_SECONDS = 20
 _CONTROLLER_LABEL = "LSI MegaRAID SAS9270CV-8i"
 # RoC overheating is slow-moving; one reminder per day avoids noisy hourly repeats.
 # Foreign-config detection is also slow-moving — once a foreign config has
@@ -109,7 +114,18 @@ def run_notifier_cycle(
     deduplicated = 0
     failed = 0
 
+    # Yield to the next notifier cycle after a slow send. Resume at the next
+    # candidate, so a repeatedly timing-out first message cannot starve the rest.
+    resume = get_state(session, _SMTP_RESUME)
+    if resume:
+        index = next((i for i, row in enumerate(pending) if str(row.id) == resume), 0)
+        pending = pending[index:] + pending[:index]
+        set_state(session, _SMTP_RESUME, "")
+    deadline = monotonic() + _SMTP_BUDGET_SECONDS
     for event in pending:
+        if attempted and monotonic() >= deadline:
+            set_state(session, _SMTP_RESUME, str(event.id))
+            break
         event_since = now_utc - timedelta(minutes=_suppress_window_minutes(event, settings))
         if event.category != CATEGORY and _to_aware_utc(event.occurred_at) < event_since:
             continue
@@ -117,7 +133,12 @@ def run_notifier_cycle(
         if event.category != CATEGORY and _event_was_notified_recently(
             session, event, since=event_since
         ):
-            mark_event_notified(session, event.id, now_utc)
+            session.add(
+                EventDelivery(
+                    event_id=event.id, channel="smtp", status="skipped", detail="duplicate"
+                )
+            )
+            session.commit()
             deduplicated += 1
             _LOG.info(
                 "notifier_event_deduplicated",
@@ -128,6 +149,8 @@ def run_notifier_cycle(
             )
             continue
         message = _build_alert_message(event)
+        # Release the SQLite transaction before a potentially slow network call.
+        session.commit()
         try:
             transport.send(message, to=settings.alert_to)
         except (smtplib.SMTPException, ssl.SSLError, OSError) as exc:
@@ -140,6 +163,7 @@ def run_notifier_cycle(
             )
             continue
         mark_event_notified(session, event.id, now_utc)
+        session.commit()
         sent += 1
         ALERTS_SENT_TOTAL.inc()
         _LOG.info(
@@ -197,6 +221,37 @@ def _event_was_notified_recently(
     *,
     since: datetime,
 ) -> bool:
+    if event.subject.startswith("PD "):
+        after = event.after_json or {}
+        serial = after.get("serial_number")
+        if not serial or (event.before_json or {}).get("smart_alert") is False:
+            return False
+        # A different disk, recovery or state transition ends the old episode.
+        prior = session.scalar(
+            select(Event)
+            .where(
+                Event.category == event.category,
+                Event.subject == event.subject,
+                Event.id < event.id,
+                ~select(EventDelivery.id)
+                .where(
+                    EventDelivery.event_id == Event.id,
+                    EventDelivery.channel == "smtp",
+                    EventDelivery.status == "skipped",
+                )
+                .exists(),
+            )
+            .order_by(Event.id.desc())
+            .limit(1)
+        )
+        return bool(
+            prior is not None
+            and prior.notified_at is not None
+            and prior.notified_at >= since
+            and prior.severity == event.severity
+            and (prior.after_json or {}).get("serial_number") == serial
+            and (prior.after_json or {}).get("state") == after.get("state")
+        )
     statement = (
         select(Event.id)
         .where(

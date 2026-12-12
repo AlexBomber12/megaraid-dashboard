@@ -18,6 +18,7 @@ from megaraid_dashboard.db.models import (
     CacheVaultSnapshot,
     ControllerSnapshot,
     Event,
+    EventDelivery,
     PhysicalDriveSnapshot,
     PhysicalDriveTempState,
     SystemState,
@@ -177,6 +178,13 @@ def iter_pending_events(
         .where(
             Event.severity.in_(allowed),
             Event.notified_at.is_(None),
+            ~select(EventDelivery.id)
+            .where(
+                EventDelivery.event_id == Event.id,
+                EventDelivery.channel == "smtp",
+                EventDelivery.status == "skipped",
+            )
+            .exists(),
             or_(Event.occurred_at >= since, Event.category == "controller_firmware_alert"),
             or_(
                 Event.category != "controller_firmware_alert",

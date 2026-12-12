@@ -45,7 +45,7 @@ def test_controller_temperature_dedup_suppresses_within_24_hours(session: Sessio
     assert result.sent == 0
     assert result.deduplicated == 1
     assert transport.sent == []
-    assert session.get(Event, new_event.id).notified_at == now  # type: ignore[union-attr]
+    assert session.get(Event, new_event.id).notified_at is None  # type: ignore[union-attr]
 
 
 def test_controller_temperature_dedup_expires_after_24_hours(session: Session) -> None:

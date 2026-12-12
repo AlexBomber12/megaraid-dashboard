@@ -269,11 +269,14 @@ monitoring uncertainty as healthy hardware.
 13. For recurring controller overheating, inspect `system_state` keys
     `telegram_roc_warning_cleared_at` and `telegram_roc_critical_cleared_at` (ISO UTC).
     Each records the latest successful reading at/below its threshold minus hysteresis,
-    even if no recovery event was emitted (e.g. 96 → 94 → 89 → 96 C). These two
+    even for historical episodes without a recovery event. These two
     monotonic timestamps survive history pruning, update even with Telegram disabled,
     and roll back with a failed collection transaction. Missing sensors do not clear
     incidents. Retained readings bootstrap missing/invalid metadata; already-pruned
     pre-tracking history cannot be reconstructed. Keep these keys with database backups.
+    The active level is stored separately under `roc_level:` with the controller serial
+    and thresholds. With default settings, 96 → 94 → 89 → 96 C should show a warning,
+    one resolution at 89 C, then a new warning.
 
 ### Collection failure; what now?
 
@@ -347,11 +350,29 @@ monitoring uncertainty as healthy hardware.
    Expected output: the application is not serving or collecting during rollback.
 2. Back up the current SQLite database and environment file.
    Expected output: both state files can be restored if rollback fails.
-   If the prior version predates migration `0009_event_deliveries`, first run
-   `alembic downgrade 0008_cleanup_false_controller_alarm_events` with the *current* code
-   as the service user. It only drops `event_deliveries`; events and SMTP `notified_at` are
-   kept. Without it the older code fails with "Can't locate revision". These delivery
-   fixes add no further migration. Rolling back only these fixes to an earlier PR #122
+   Determine the current and target Alembic revisions before changing the source tree.
+   Use the **current** release's Alembic configuration, service account and database
+   environment for the following steps. Verify a restorable backup first. Rehearse on
+   a copy and compare event counts and pending deliveries before and after the change.
+
+   - For a database at `0010_event_outcome` and a target at `0009_event_deliveries`,
+     run `alembic downgrade 0009_event_deliveries` before switching releases.
+     This drops `events.outcome` and loses its values. Events, SMTP timestamps and
+     the delivery queue remain. Upgrading again adds a nullable column and cannot
+     recover the old outcomes. Restore the verified backup to recover those values.
+   - For a target at `0008_cleanup_false_controller_alarm_events`, first complete
+     the step above if starting at 0010. From 0009, run
+     `alembic downgrade 0008_cleanup_false_controller_alarm_events`. This drops
+     `event_deliveries`, including pending retries and suppression records.
+     Events and SMTP `notified_at` remain. Previously suppressed messages may be
+     reconsidered by older releases.
+   - Verify `alembic current` matches the target release's head. Stop if it does
+     not match. Older preflight scripts cannot resolve newer revisions. For a
+     forward migration from 0009, use the new release's `alembic upgrade head`
+     in the stopped, backed-up migration procedure. Managed application-only
+     deployment requires the database to be at 0010 already.
+
+   Rolling back to an earlier PR #122
    revision is unsafe: it restores the three-hour cutoff and interrupted-send loss.
    Prefer `TELEGRAM_ENABLED=false` with this code, preserving the queue and SMTP. The
    `telegram_not_before` system-state row is harmless to older code but is only enforced

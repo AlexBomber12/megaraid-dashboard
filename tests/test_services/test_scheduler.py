@@ -459,7 +459,7 @@ async def test_run_once_waits_for_retention_write_lock(
         assert session.scalar(select(func.count()).select_from(ControllerSnapshot)) == 1
 
 
-async def test_run_once_waits_for_notifier_write_lock(
+async def test_run_once_completes_while_smtp_waits(
     monkeypatch: pytest.MonkeyPatch,
     service_session_factory: sessionmaker[Session],
     sample_snapshot: StorcliSnapshot,
@@ -468,7 +468,20 @@ async def test_run_once_waits_for_notifier_write_lock(
     notifier_started = threading.Event()
     release_notifier = threading.Event()
 
-    def slow_notifier_cycle_with_lock() -> None:
+    with service_session_factory() as session:
+        session.add(
+            Event(
+                occurred_at=service.clock(),
+                category="system",
+                severity="critical",
+                subject="Controller",
+                summary="Timeout",
+                outcome="problem",
+            )
+        )
+        session.commit()
+
+    def slow_send(*args: Any, **kwargs: Any) -> None:
         notifier_started.set()
         assert release_notifier.wait(timeout=5)
 
@@ -477,31 +490,32 @@ async def test_run_once_waits_for_notifier_write_lock(
         return sample_snapshot, {"controller": {"stored": True}}
 
     monkeypatch.setattr(
-        service,
-        "_run_smtp_cycle",
-        slow_notifier_cycle_with_lock,
+        scheduler_module.SmtpAlertTransport,
+        "send",
+        slow_send,
     )
     monkeypatch.setattr(
         "megaraid_dashboard.services.scheduler.collect_storcli_snapshot",
         fake_collect,
     )
 
+    monkeypatch.setattr(scheduler_module, "_try_acquire_notifier_lock", lambda _: 7)
+    monkeypatch.setattr(scheduler_module, "_release_notifier_lock", lambda _: None)
     notifier_task = asyncio.create_task(service._run_notifier_once())
     assert await asyncio.to_thread(notifier_started.wait, 5)
     run_once_task = asyncio.create_task(service.run_once())
 
     try:
-        await asyncio.sleep(0.05)
-        with service_session_factory() as session:
-            assert session.scalar(select(func.count()).select_from(ControllerSnapshot)) == 0
-        assert run_once_task.done() is False
+        assert await asyncio.wait_for(run_once_task, timeout=3)
+        assert not notifier_task.done()
     finally:
         release_notifier.set()
 
     await notifier_task
-    await run_once_task
-
     with service_session_factory() as session:
+        assert (
+            session.scalar(select(Event.notified_at).where(Event.summary == "Timeout")) is not None
+        )
         assert session.scalar(select(func.count()).select_from(ControllerSnapshot)) == 1
 
 
@@ -594,3 +608,94 @@ def _settings() -> Settings:
         database_url="sqlite:///:memory:",
         log_level="INFO",
     )
+
+
+async def test_detector_commit_retry_and_unrelated_system_event(
+    service_session_factory: sessionmaker[Session],
+    sample_snapshot: StorcliSnapshot,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from megaraid_dashboard.db.dao import record_event
+    from megaraid_dashboard.storcli import ForeignConfig
+
+    service = _service(service_session_factory)
+    collect = AsyncMock()
+    monkeypatch.setattr(scheduler_module, "collect_storcli_snapshot", collect)
+    for present in (True, False):
+        snapshot = sample_snapshot.model_copy(
+            update={
+                "foreign_config": ForeignConfig(present=present),
+                "captured_at": datetime.now(UTC),
+            }
+        )
+        collect.return_value = (snapshot, {})
+        with monkeypatch.context() as patch:
+
+            def fail(*args: Any, **kwargs: Any) -> None:
+                raise RuntimeError("simulated failure after detection")
+
+            patch.setattr(scheduler_module, "record_event", fail)
+            assert not await service.run_once()
+        await _record_failures(service, 1)
+        with service_session_factory() as session:
+            record_event(
+                session,
+                category="system",
+                severity="info",
+                outcome="change",
+                subject="Controller",
+                summary="rebuild progress observed drive 252:3",
+            )
+            session.commit()
+        assert await service.run_once()
+        assert await service.run_once()
+    with service_session_factory() as session:
+        assert list(
+            session.scalars(
+                select(Event.outcome)
+                .where(Event.category == "foreign_config_detected")
+                .order_by(Event.id)
+            )
+        ) == ["problem", "resolved"]
+        assert (
+            len(list(session.scalars(select(Event).where(Event.summary == "Collection recovered"))))
+            == 2
+        )
+
+
+async def test_roc_hysteresis_survives_restart_and_missing_sample(
+    service_session_factory: sessionmaker[Session],
+    sample_snapshot: StorcliSnapshot,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    collect = AsyncMock()
+    monkeypatch.setattr(scheduler_module, "collect_storcli_snapshot", collect)
+    for temp in (None, 94, 98, 93, None, 96, 106, 103, 100, 93, 90):
+        collect.return_value = (
+            sample_snapshot.model_copy(
+                update={
+                    "controller": sample_snapshot.controller.model_copy(
+                        update={"roc_temperature_celsius": temp}
+                    ),
+                    "captured_at": datetime.now(UTC),
+                }
+            ),
+            {},
+        )
+        assert await _service(service_session_factory).run_once()
+    with service_session_factory() as session:
+        events = list(
+            session.scalars(
+                select(Event).where(Event.category == "controller_temperature").order_by(Event.id)
+            )
+        )
+        assert [(e.severity, e.after_json["roc_temperature_celsius"]) for e in events] == [
+            ("warning", 98),
+            ("critical", 106),
+            ("info", 100),
+            ("info", 90),
+        ]

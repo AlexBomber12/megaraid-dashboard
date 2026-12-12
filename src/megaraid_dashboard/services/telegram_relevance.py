@@ -61,9 +61,9 @@ def record_controller_temperature_clears(
 ) -> None:
     """Persist bounded recovery evidence atomically with every successful snapshot.
 
-    RoC event detection compares adjacent samples and can miss a hysteresis clear.
-    Two latest-clear timestamps survive raw-history pruning without changing the
-    event stream or SMTP behavior. Missing state bootstraps from retained readings.
+    Two latest-clear timestamps survive raw-history pruning, including for
+    legacy episodes without a recorded resolution. Missing state bootstraps
+    from retained readings.
     """
     captured = _to_aware_utc(captured_at)
     for severity, key in _CONTROLLER_CLEAR_KEYS.items():
