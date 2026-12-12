@@ -93,9 +93,18 @@ falls below the configured clear threshold.
 The notifier scans unsent events, applies severity filtering, deduplication, suppression
 windows, per-category overrides, throttling warnings, and maintenance-mode skips, then sends
 email through the configured SMTP transport. Delivery marks events with `notified_at` so the
-same event is not repeatedly sent.
+same event is not repeatedly sent. Suppressed duplicates have a separate
+`event_deliveries` row with channel `smtp` and status `skipped`. Drive events
+require the same serial and state for suppression. Unknown serials are not merged.
 
-Maintenance mode suppresses notification delivery without suppressing event recording. That
+The notifier process lock serializes SMTP workers. The worker commits before
+network I/O and records each success independently, without holding the
+collector write lock. A crash after SMTP acceptance but before commit can
+cause a retry. After 20 seconds the worker defers starting another message
+and saves the next event ID for fairness. This budget does not interrupt an
+in-flight send.
+
+Maintenance mode suppresses SMTP delivery without suppressing event recording. That
 keeps the audit trail intact during noisy repair work.
 
 Telegram is an optional, alert-only second channel (`services/telegram_notifier.py`,
@@ -115,8 +124,8 @@ write lock, but release it and close the transaction before network I/O. The asy
 transport enforces a 10 s absolute request deadline and 64 KiB response cap, and rejects
 compression before decoding. Collection/disk checks/retention can progress during a send;
 the process notifier lock remains held across the entire cycle. Later candidates recheck
-current time, snapshots and maintenance after the unlocked phase. SMTP keeps its existing
-locking and delivery behavior. Channel-wide HTTP 429 cooldown lives in `system_state`,
+current time, snapshots and maintenance after the unlocked phase. SMTP uses the independent worker session
+described above. Channel-wide HTTP 429 cooldown lives in `system_state`,
 without an additional migration. Provider hints are validated as positive integers and
 capped at 3600 seconds in `TelegramSendError`, before either deadline is computed. The
 notifier durably repairs older channel/attempted-retry deadlines beyond one hour; the
@@ -126,9 +135,11 @@ accepting possible duplicates after an ambiguous remote acceptance rather than s
 losing an unsent critical alert. Candidate batches and sends per cycle are bounded.
 Collection persists two monotonic RoC recovery timestamps in existing `system_state`,
 atomically with each successful snapshot and even when Telegram is disabled. These record
-readings at/below each severity's hysteresis clear boundary, including clears missed by
-the adjacent-sample event detector. Relevance/dedup use them plus retained raw readings;
-raw-history pruning cannot erase newly tracked recoveries. No extra SMTP events are added.
+readings at/below each severity's hysteresis clear boundary. Relevance and deduplication
+use them plus retained raw readings, even for historical episodes missing a clear event.
+The detector also persists the active RoC level per controller and threshold configuration.
+Intermediate or unavailable samples preserve the active level. Gradual cooling emits a
+resolved event on reaching each clear boundary.
 See the README "Alerts (Telegram)" section for the full policy and delivery guarantees.
 
 ### Web app
@@ -254,8 +265,8 @@ subject, summary, before/after JSON, operator username for operator-action event
 command argv, exit code, stdout/stderr tails, duration, and success flag.
 
 `alerts_sent`
-: Legacy alert-send tracking table retained by the schema. Event notification state currently
-lives on `events.notified_at`.
+: Legacy alert-send tracking table retained by the schema. SMTP successes use
+`events.notified_at`. Suppression and Telegram delivery use `event_deliveries`.
 
 `system_state`
 : Small key-value table for application state such as maintenance mode, expiry, and actor.

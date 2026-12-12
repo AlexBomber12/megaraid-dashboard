@@ -6,6 +6,7 @@ import fcntl
 import os
 import stat
 from collections.abc import Awaitable, Callable
+from copy import copy
 from datetime import UTC, datetime, timedelta
 from time import monotonic, time
 from typing import Any
@@ -20,9 +21,11 @@ from megaraid_dashboard.config import Settings
 from megaraid_dashboard.db.dao import (
     clear_temp_state_for_slot,
     get_latest_snapshot,
+    get_state,
     get_temp_state,
     insert_snapshot,
     record_event,
+    set_state,
     upsert_temp_state,
 )
 from megaraid_dashboard.db.event_metrics import stage_event_metric
@@ -120,7 +123,15 @@ class CollectorService:
                         LOGGER.warning("controller_log_read_failed", error=str(exc))
                 with self.session_factory() as session:
                     previous = get_latest_snapshot(session)
-                    self.event_detector.set_temperature_states(
+                    # Publish mutable detector state only after this snapshot commits.
+                    detector = copy(self.event_detector)
+                    roc_key = (
+                        f"roc_level:{snapshot.controller.serial_number}:"
+                        f"{detector.roc_temp_warning}:{detector.roc_temp_critical}:"
+                        f"{detector.roc_temp_hysteresis}"
+                    )
+                    detector.roc_state = get_state(session, roc_key)
+                    detector.set_temperature_states(
                         self._load_temperature_states(session, snapshot)
                     )
                     insert_snapshot(
@@ -135,7 +146,9 @@ class CollectorService:
                         captured_at=snapshot.captured_at,
                         settings=self.settings,
                     )
-                    events = self.event_detector.detect(previous, snapshot)
+                    events = detector.detect(previous, snapshot)
+                    if detector.roc_state is not None:
+                        set_state(session, roc_key, detector.roc_state)
                     if self._latest_system_event_was_collection_failure(session):
                         events.append(
                             DetectedEvent(
@@ -159,13 +172,13 @@ class CollectorService:
                             before=event.before,
                             after=event.after,
                         )
-                    for temp_clear in self.event_detector.temperature_clears:
+                    for temp_clear in detector.temperature_clears:
                         clear_temp_state_for_slot(
                             session,
                             enclosure_id=temp_clear.enclosure_id,
                             slot_id=temp_clear.slot_id,
                         )
-                    for temp_update in self.event_detector.temperature_updates:
+                    for temp_update in detector.temperature_updates:
                         upsert_temp_state(
                             session,
                             enclosure_id=temp_update.enclosure_id,
@@ -181,6 +194,7 @@ class CollectorService:
                             now=self.clock(),
                         )
                     session.commit()
+                    self.event_detector = detector
                     LOGGER.info(
                         "collector_run_completed",
                         captured_at=snapshot.captured_at.isoformat(),
@@ -364,9 +378,9 @@ class CollectorService:
                     except Exception:
                         _record_telegram_health(False)
                         LOGGER.exception("telegram_notifier_cycle_failed")
-            # SMTP retains its existing transaction, transport and locking behavior.
-            async with self._write_lock:
-                await asyncio.to_thread(self._run_smtp_cycle)
+            # The process lock still serializes mail workers. SMTP commits each
+            # DB phase before network I/O and uses its own worker-thread session.
+            await asyncio.to_thread(self._run_smtp_cycle)
         finally:
             _release_notifier_lock(lock_fd)
 
@@ -459,7 +473,13 @@ class CollectorService:
     def _latest_system_event_was_collection_failure(self, session: Session) -> bool:
         event = session.scalars(
             select(Event)
-            .where(Event.category == "system")
+            .where(
+                Event.category == "system",
+                Event.subject == "Controller",
+                Event.summary.startswith(_COLLECTION_FAILED_PREFIX)
+                | Event.summary.startswith(_MONITORING_STALE_PREFIX)
+                | (Event.summary == "Collection recovered"),
+            )
             .order_by(Event.occurred_at.desc(), Event.id.desc())
             .limit(1)
         ).one_or_none()

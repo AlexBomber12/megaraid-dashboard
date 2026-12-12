@@ -41,6 +41,11 @@
     return node;
   }
 
+  function firmwareIdentity(event) {
+    // UTC calibration can change without changing the source record.
+    return JSON.stringify([event.time, event.code, event.level, event.category_label, event.description]);
+  }
+
   function controllerRow(event, rank) {
     const node = document.createElement("li");
     node.className = "timeline__item events-timeline__item";
@@ -65,7 +70,7 @@
     }
     node.append(body, time);
     return { key: "c:" + event.sequence, time: event.occurred_at ? Date.parse(event.occurred_at) : -Infinity,
-      id: rank, stamp: event.occurred_at, node };
+      id: rank, identity: firmwareIdentity(event), stamp: event.occurred_at, node };
   }
 
   function compare(a, b) {
@@ -136,6 +141,23 @@
 
   async function pollFirmware(initial) {
     const allRecords = await (await response(root.dataset.controllerUrl)).json();
+    // A successful empty read or reuse of a sequence for different content
+    // starts a new log. Preserve Dashboard pagination and unpublished rows.
+    const reset = !allRecords.length || allRecords.some(event => {
+      const row = rows.get("c:" + event.sequence);
+      return row && row.identity !== firmwareIdentity(event);
+    });
+    if (reset) {
+      for (const [key, row] of rows) {
+        if (!key.startsWith("c:")) continue;
+        row.node.remove();
+        rows.delete(key);
+        shown.delete(key);
+        pending.delete(key);
+      }
+      firmwareHead = null;
+      highestFirmwareRank = 0;
+    }
     const eligible = allRecords.filter(event =>
       event.level !== "debug" && (event.level !== "progress" || params.get("progress") === "1") &&
       (!severities.length || severities.includes(event.level)));

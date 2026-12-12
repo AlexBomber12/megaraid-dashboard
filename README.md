@@ -616,7 +616,8 @@ warning/critical threshold minus hysteresis ends that episode, even if no recove
 was emitted. Two latest-clear timestamps in `system_state` survive snapshot pruning and
 are recorded atomically with collection, even with Telegram disabled. Retained readings
 bootstrap missing metadata; missing sensors prove no recovery. Already-pruned history from
-before this tracking cannot be reconstructed. The event stream and SMTP stay unchanged.
+before this tracking cannot be reconstructed. The collector persists the current RoC
+level across restarts and emits a resolution even when cooling spans several samples.
 Growing error counters stay one incident. Events recorded during
 maintenance mode are skipped permanently for Telegram (SMTP keeps its existing
 pause-then-send behaviour). Events that existed before migration `0009` are never sent.

@@ -191,7 +191,7 @@ def test_run_notifier_cycle_skips_events_below_since_cutoff(session: Session) ->
     assert refreshed.notified_at is None
 
 
-def test_run_notifier_cycle_dedup_skips_send_but_marks_notified(session: Session) -> None:
+def test_run_notifier_cycle_dedup_persists_skip_without_claiming_delivery(session: Session) -> None:
     now = datetime(2026, 4, 25, 12, 0, tzinfo=UTC)
     settings = _settings(alert_suppress_window_minutes=60)
     _add_event(
@@ -211,7 +211,8 @@ def test_run_notifier_cycle_dedup_skips_send_but_marks_notified(session: Session
     assert transport.sent == []
     refreshed = session.get(Event, new_event.id)
     assert refreshed is not None
-    assert refreshed.notified_at == now
+    assert refreshed.notified_at is None
+    assert run_notifier_cycle(session, transport, settings=_settings(), now=now).attempted == 0
 
 
 def test_run_notifier_cycle_dedup_boundary_outside_window_sends(session: Session) -> None:
@@ -373,3 +374,51 @@ def test_build_alert_message_body_contains_required_fields() -> None:
     assert "Do not reply" in body
     assert "2026-04-29 22:14:03 UTC" in body
     assert "CET" in body or "CEST" in body
+
+
+def test_smtp_dedup_tracks_drive_and_episode(session: Session) -> None:
+    now = datetime.now(UTC)
+    transport = FakeAlertTransport()
+    for serial, state, sent in [
+        ("A", "Failed", 1),
+        ("A", "Failed", 0),
+        ("A", "Failed", 0),
+        ("B", "Failed", 1),
+        ("B", "Offline", 1),
+        (None, "Offline", 1),
+    ]:
+        event = _add_event(session, occurred_at=now, subject="PD e252:s3")
+        event.after_json = {"serial_number": serial, "state": state}
+        session.commit()
+        result = run_notifier_cycle(session, transport, settings=_settings(), now=now)
+        assert result.sent == sent
+        assert result.deduplicated == 1 - sent
+        now += timedelta(minutes=1)
+    for serial, before, sent in [("A", None, 1), ("A", None, 0), ("B", None, 1), ("B", False, 1)]:
+        event = _add_event(session, occurred_at=now, subject="PD 252:3", category="smart_alert")
+        event.after_json = {"serial_number": serial, "smart_alert": True}
+        event.before_json = {"smart_alert": before}
+        session.commit()
+        assert run_notifier_cycle(session, transport, settings=_settings(), now=now).sent == sent
+        now += timedelta(minutes=1)
+
+
+def test_slow_failed_smtp_resumes_at_next_candidate(
+    session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from megaraid_dashboard.services import notifier
+
+    now = datetime.now(UTC)
+    first = _add_event(session, occurred_at=now, subject="First")
+    second = _add_event(session, occurred_at=now, subject="Second")
+    session.commit()
+    ticks = iter([0, 31, 60, 91, 120])
+    monkeypatch.setattr(notifier, "monotonic", lambda: next(ticks))
+    transport = FakeAlertTransport(fail_indexes={0})
+    assert run_notifier_cycle(session, transport, settings=_settings(), now=now).failed == 1
+    assert second.notified_at is None
+    assert run_notifier_cycle(session, transport, settings=_settings(), now=now).sent == 1
+    assert first.notified_at is None and second.notified_at == now
+    assert run_notifier_cycle(session, transport, settings=_settings(), now=now).sent == 1
+    assert first.notified_at == now

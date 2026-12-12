@@ -506,3 +506,45 @@ def test_unified_event_levels(
     page.goto(live_server + "/")
     expect(page.locator(".activity-item-v2 .event-severity--resolved")).to_be_visible()
     capture("recent-activity", ".activity-v2")
+
+
+@pytest.mark.parametrize("empty_read", [True, False])
+def test_controller_sequence_reuse_keeps_dashboard(
+    authenticated_page: Page,
+    live_server: str,
+    snapshot_with_drives: str,
+    monkeypatch: pytest.MonkeyPatch,
+    empty_read: bool,
+) -> None:
+    from megaraid_dashboard.storcli.event_log import ControllerEvent
+
+    _add_events(snapshot_with_drives, start=0, count=3)
+    old = ControllerEvent(
+        sequence="1",
+        time="10 s after controller reboot",
+        code="42",
+        event_class=0,
+        description="Earlier firmware record",
+    )
+    records = [old]
+    monkeypatch.setattr(
+        "megaraid_dashboard.services.controller_log.ControllerLogReader.read",
+        lambda *a, **kw: records,
+    )
+    page = authenticated_page
+    page.clock.install()
+    page.goto(f"{live_server}/events")
+    row = page.locator("li[data-sequence='1']")
+    expect(row).to_contain_text("Earlier firmware record")
+    dashboard = page.locator("li[data-event-id]")
+    original_ids = dashboard.evaluate_all("(nodes) => nodes.map(n => n.dataset.eventId)")
+    assert len(original_ids) >= 3
+    if empty_read:
+        records.clear()
+        page.clock.fast_forward(30_000)
+        expect(row).to_have_count(0)
+    records[:] = [old.model_copy(update={"description": "New firmware incident", "event_class": 2})]
+    page.clock.fast_forward(30_000)
+    expect(row).to_contain_text("New firmware incident")
+    expect(row).to_have_class(re.compile("item--critical"))
+    assert dashboard.evaluate_all("(nodes) => nodes.map(n => n.dataset.eventId)") == original_ids

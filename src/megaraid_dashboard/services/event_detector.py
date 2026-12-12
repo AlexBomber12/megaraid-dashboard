@@ -79,6 +79,7 @@ class EventDetector:
         # re-emit on restart is intentional, since operators want a renewed
         # warning every time a process comes up while foreign config is
         # present on the controller.
+        self.roc_state: str | None = None
         self._previous_foreign_config_present: bool | None = None
 
     def set_temperature_states(self, states: dict[DriveKey, str]) -> None:
@@ -259,82 +260,49 @@ class EventDetector:
             )
             return []
 
+        # Keep the active level through intermediate and missing readings.
+        state = self.roc_state
+        levels = (("warning", self.roc_temp_warning), ("critical", self.roc_temp_critical))
+        active = {
+            level
+            for level, threshold in levels
+            if (
+                previous_temperature is not None and previous_temperature >= threshold
+                if state is None
+                else state in (level, "critical")
+            )
+        }
         events: list[DetectedEvent] = []
-        if previous_temperature is None:
-            if current_temperature >= self.roc_temp_warning:
+        for level, threshold in levels:
+            if level not in active and current_temperature >= threshold:
+                active.add(level)
+                verb = "reached" if previous_temperature is None else "crossed"
+                suffix = " after unavailable sample" if previous_temperature is None else ""
                 events.append(
                     _roc_temperature_event(
-                        severity="warning",
+                        severity=level,
                         summary=(
-                            f"RoC temperature {current_temperature} C reached warning "
-                            f"threshold ({self.roc_temp_warning} C) after unavailable sample"
+                            f"RoC temperature {current_temperature} C {verb} {level} "
+                            f"threshold ({threshold} C){suffix}"
                         ),
                         previous_temperature=previous_temperature,
                         current_temperature=current_temperature,
                     )
                 )
-            if current_temperature >= self.roc_temp_critical:
+        for level, threshold in reversed(levels):
+            if level in active and current_temperature <= threshold - self.roc_temp_hysteresis:
+                active.remove(level)
                 events.append(
                     _roc_temperature_event(
-                        severity="critical",
+                        severity="info",
                         summary=(
-                            f"RoC temperature {current_temperature} C reached critical "
-                            f"threshold ({self.roc_temp_critical} C) after unavailable sample"
+                            f"RoC temperature {current_temperature} C cleared {level} threshold"
                         ),
                         previous_temperature=previous_temperature,
                         current_temperature=current_temperature,
                     )
                 )
-            return events
-
-        if previous_temperature < self.roc_temp_warning <= current_temperature:
-            events.append(
-                _roc_temperature_event(
-                    severity="warning",
-                    summary=(
-                        f"RoC temperature {current_temperature} C crossed warning "
-                        f"threshold ({self.roc_temp_warning} C)"
-                    ),
-                    previous_temperature=previous_temperature,
-                    current_temperature=current_temperature,
-                )
-            )
-        if previous_temperature < self.roc_temp_critical <= current_temperature:
-            events.append(
-                _roc_temperature_event(
-                    severity="critical",
-                    summary=(
-                        f"RoC temperature {current_temperature} C crossed critical "
-                        f"threshold ({self.roc_temp_critical} C)"
-                    ),
-                    previous_temperature=previous_temperature,
-                    current_temperature=current_temperature,
-                )
-            )
-        if (
-            previous_temperature >= self.roc_temp_critical
-            and current_temperature <= self.roc_temp_critical - self.roc_temp_hysteresis
-        ):
-            events.append(
-                _roc_temperature_event(
-                    severity="info",
-                    summary=f"RoC temperature {current_temperature} C cleared critical threshold",
-                    previous_temperature=previous_temperature,
-                    current_temperature=current_temperature,
-                )
-            )
-        if (
-            previous_temperature >= self.roc_temp_warning
-            and current_temperature <= self.roc_temp_warning - self.roc_temp_hysteresis
-        ):
-            events.append(
-                _roc_temperature_event(
-                    severity="info",
-                    summary=f"RoC temperature {current_temperature} C cleared warning threshold",
-                    previous_temperature=previous_temperature,
-                    current_temperature=current_temperature,
-                )
-            )
+        self.roc_state = "critical" if "critical" in active else "warning" if active else "ok"
         return events
 
     def _detect_virtual_drives(
