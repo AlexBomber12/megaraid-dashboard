@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,6 +12,7 @@ from megaraid_dashboard.storcli import (
     StorcliCommandFailed,
     StorcliParseError,
     run_storcli,
+    runner,
 )
 
 
@@ -41,6 +45,7 @@ async def test_timeout_kills_process_and_raises_command_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     process = _SlowProcess(b"", b"", 0)
+    monkeypatch.setattr(runner, "_killpg", None)
 
     async def fake_create_subprocess_exec(
         *_argv: str,
@@ -123,6 +128,7 @@ async def test_cancel_reaps_without_retry(
                 raise ProcessLookupError
 
     child = Child(b"", b"", 0)
+    monkeypatch.setattr(runner, "_killpg", None)
 
     async def spawn(*args: str, **kwargs: Any) -> Child:
         launches.append(args)
@@ -142,3 +148,78 @@ async def test_cancel_reaps_without_retry(
             await task
     assert len(launches) == 1
     assert child.killed and child.waited
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux process groups and procfs")
+@pytest.mark.parametrize("mode", ["wait", "exit", "cancel"])
+async def test_inherited_pipe_does_not_delay_shutdown(tmp_path: Path, mode: str) -> None:
+    executable = tmp_path / "fake"
+    marker = tmp_path / "child"
+    executable.write_text(
+        '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'
+        'sleep 7 &\necho "$!" > child\n' + ("exit 0\n" if mode == "exit" else "wait\n")
+    )
+    executable.chmod(0o700)
+    started = asyncio.get_running_loop().time()
+    task = asyncio.create_task(
+        run_storcli(
+            ["/c0", "show", "all"],
+            binary_path=str(executable),
+            use_sudo=False,
+            timeout_seconds=15 if mode == "cancel" else 1,
+        )
+    )
+    if mode == "cancel":
+        async with asyncio.timeout(3):
+            while not marker.exists() or not marker.read_text().strip():
+                await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        with pytest.raises(StorcliCommandFailed, match="timed out"):
+            await task
+    assert asyncio.get_running_loop().time() - started < 5
+    stat = Path("/proc") / marker.read_text().strip() / "stat"
+    with contextlib.suppress(FileNotFoundError):
+        assert stat.read_text().split()[2] == "Z"
+
+
+@pytest.mark.parametrize("cancel_read", [False, True])
+async def test_signal_denied_and_open_pipe_preserve_failure(
+    monkeypatch: pytest.MonkeyPatch, cancel_read: bool
+) -> None:
+    cleanup = asyncio.Event()
+
+    class Stuck(_Process):
+        def kill(self) -> None:
+            cleanup.set()
+            raise PermissionError
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            await asyncio.sleep(10)
+            return b"", b""
+
+    async def spawn(*args: str, **kwargs: Any) -> Stuck:
+        return Stuck(b"", b"", 0)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(runner, "_killpg", None)
+    async with asyncio.timeout(4):
+        task = asyncio.create_task(
+            run_storcli(
+                ["/c0", "show", "all"] if cancel_read else ["/c0/e252/s7", "stop", "locate"],
+                binary_path="fake",
+                use_sudo=False,
+                timeout_seconds=0.01,
+            )
+        )
+        await cleanup.wait()
+        if cancel_read:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            with pytest.raises(StorcliCommandFailed, match="timed out") as err:
+                await task
+            assert err.value.write_sent is None
