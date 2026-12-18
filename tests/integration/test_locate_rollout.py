@@ -284,6 +284,7 @@ def test_cancel_after_launch_records_uncertainty(
             self.waited = True
 
     child = CancelledChild()
+    monkeypatch.setattr("megaraid_dashboard.storcli.runner._killpg", None)
 
     async def spawn(*args, **kwargs):
         calls.append(args)

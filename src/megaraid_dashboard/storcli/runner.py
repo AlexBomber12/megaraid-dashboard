@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
+import signal
 from collections.abc import Callable
 from contextlib import suppress
 from time import monotonic
@@ -21,6 +23,7 @@ from megaraid_dashboard.storcli.exceptions import (
 from megaraid_dashboard.storcli.states import normalize_alarm_state
 
 LOGGER = structlog.get_logger(__name__)
+_killpg = getattr(os, "killpg", None)
 _ALLOWED_COMMAND_PATTERNS = (
     re.compile(r"^/c0 show all J$"),
     re.compile(r"^/c0/vall show all J$"),
@@ -200,6 +203,36 @@ async def check_storcli_prewrite(
         await check_foreign_safety(identity, policy, read, expected_foreign_digest)
 
 
+async def _stop_command(process: asyncio.subprocess.Process) -> None:
+    # The leader may have exited while its descendants still own our pipes.
+    # Only signal the private group created by start_new_session below.
+    try:
+        with suppress(ProcessLookupError):
+            if _killpg is None:
+                process.kill()
+            else:
+                _killpg(process.pid, signal.SIGKILL)
+    except OSError as exc:
+        LOGGER.warning("storcli_signal_failed", errno=exc.errno)
+
+    # A privileged or detached descendant can keep the pipes open even after
+    # SIGKILL. Bound the entire drain/reap phase and retain the original failure.
+    try:
+        async with asyncio.timeout(1.5):
+            await process.communicate()
+            await process.wait()
+    except OSError as exc:  # Includes TimeoutError from the cleanup deadline.
+        LOGGER.warning("storcli_cleanup_incomplete", reason=type(exc).__name__)
+    finally:
+        # Process exposes no public pipe-close method. Follow CPython's
+        # Process._read_stream for the two PIPEs we opened, even if a second
+        # cancellation interrupted communicate(). Closing is idempotent.
+        transport = getattr(process, "_transport", None)
+        if transport is not None:
+            for fd in (1, 2):
+                transport.get_pipe_transport(fd).close()
+
+
 async def run_storcli(
     args: list[str],
     *,
@@ -256,25 +289,25 @@ async def run_storcli(
             *argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=_killpg is not None,
         )
     except (FileNotFoundError, PermissionError) as exc:
         raise StorcliNotAvailable(f"storcli is not available: {exc}") from exc
 
     try:
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout_seconds)
-    except (TimeoutError, asyncio.CancelledError) as exc:
-        # wait_for cancelled the pipe readers. Drain any buffered output before
-        # waiting so a paused pipe cannot keep the subprocess transport open.
-        with suppress(ProcessLookupError):
-            process.kill()
-        await process.communicate()
-        await process.wait()
-        if isinstance(exc, asyncio.CancelledError):
-            if "show" not in command_args:
-                raise StorcliCommandFailed(
-                    "Cancelled after launch. Controller outcome unknown. Inspect before retrying."
-                ) from exc
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout_seconds)
+        except (TimeoutError, asyncio.CancelledError):
+            await _stop_command(process)
             raise
+    except asyncio.CancelledError as exc:
+        # Also covers cancellation during cleanup of a timed-out command.
+        if "show" not in command_args:
+            raise StorcliCommandFailed(
+                "Cancelled after launch. Controller outcome unknown. Inspect before retrying."
+            ) from exc
+        raise
+    except TimeoutError as exc:
         raise StorcliCommandFailed(f"storcli timed out after {timeout_seconds} seconds") from exc
 
     duration_seconds = monotonic() - started_at
