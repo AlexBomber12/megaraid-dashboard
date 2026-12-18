@@ -109,6 +109,9 @@ class Settings(BaseSettings):
         if self.metrics_hourly_retention_days <= 0:
             msg = "metrics_hourly_retention_days must be positive"
             raise ValueError(msg)
+        if self.metrics_hourly_retention_days < self.metrics_raw_retention_days:
+            msg = "metrics_hourly_retention_days must be at least metrics_raw_retention_days"
+            raise ValueError(msg)
         if not 1 <= self.cv_capacitance_warning_percent <= 100:
             msg = "cv_capacitance_warning_percent must be between 1 and 100"
             raise ValueError(msg)

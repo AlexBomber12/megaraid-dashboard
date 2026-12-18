@@ -477,3 +477,27 @@ The [read-only](STORCLI_READ_ONLY_ROLLOUT.md) and
 [locate-only](STORCLI_LOCATE_ONLY_ROLLOUT.md) procedures are historical preparation
 records, not the active selection or instructions to redeploy. Current capability
 does not certify physical actions or authorize a production test window.
+
+
+## SQLite upgrade and retention preflight
+
+Check the effective METRICS_HOURLY_RETENTION_DAYS is at least METRICS_RAW_RETENTION_DAYS
+before restarting. Equal windows are supported. A shorter hourly window could overwrite
+an incomplete daily aggregate when the remaining raw samples age out. The application
+now rejects that configuration. Increasing the hourly window preserves existing rows
+but cannot recover already lost maxima.
+
+Treat the changed migrations/env.py as a migration deployment. The managed release
+guard deliberately rejects a changed migration tree. Never bypass it. Rehearse on an
+isolated copy with the target Python and SQLite. Keep an authorized, verified backup
+before any live change. Online upgrades now take a SQLite writer transaction before
+reading the revision. If another writer prevents startup, inspect the lock holder and
+retry only after the writer is finished. Do not remove the WAL or lock files.
+
+For an earlier interrupted upgrade, compare alembic_version with PRAGMA table_info(events).
+If version 0009 already has outcome, stop. Preserve the affected database and any newer
+deliveries. Restore the verified pre-upgrade backup to a separate file, reconcile newer
+data with the owner, and rehearse upgrade head twice. Check integrity_check, foreign_key_check,
+the outcome constraint, indexes, event IDs, timestamps and delivery attempts before an
+authorized cutover. Never stamp over an unexplained schema or assume application rollback
+restores the database.

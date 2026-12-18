@@ -311,3 +311,28 @@ def _hourly_metric(
         predictive_failures_max=3,
         sample_count=sample_count,
     )
+
+
+def test_equal_retention_windows_preserve_daily_extrema_across_nights(session: Session) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from tests.test_services.test_scheduler import _service
+
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    for hour, serial, temp in [(1, "old", 70), (11, "old", 30), (15, "new", 35)]:
+        _seed_pd_snapshot(
+            session, base + timedelta(hours=hour), serial_number=serial, temperature=temp
+        )
+    session.commit()
+    service = _service(sessionmaker(bind=session.get_bind()))
+    service.settings.metrics_raw_retention_days = 1
+    service.settings.metrics_hourly_retention_days = 1
+    for night in (1, 2, 2):
+        stamp = base + timedelta(days=night, hours=3, minutes=30)
+        service.clock = lambda stamp=stamp: stamp
+        service._run_retention_transaction()
+    daily = session.scalars(select(PhysicalDriveMetricsDaily)).all()
+    assert sorted((r.serial_number, r.sample_count, r.temperature_celsius_max) for r in daily) == [
+        ("new", 1, 35),
+        ("old", 2, 70),
+    ]

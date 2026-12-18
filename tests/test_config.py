@@ -442,3 +442,13 @@ def test_storcli_path_validator_skipped_when_bypass_is_truthy(
     settings = Settings()
 
     assert settings.storcli_path == str(missing)
+
+
+def test_retention_rejects_split_daily_buckets(monkeypatch: pytest.MonkeyPatch) -> None:
+    set_required_env(monkeypatch)
+    monkeypatch.setenv("METRICS_RAW_RETENTION_DAYS", "2")
+    monkeypatch.setenv("METRICS_HOURLY_RETENTION_DAYS", "1")
+    with pytest.raises(ValidationError, match="metrics_hourly_retention_days"):
+        Settings()
+    monkeypatch.setenv("METRICS_RAW_RETENTION_DAYS", "1")
+    assert Settings().metrics_hourly_retention_days == 1
