@@ -686,8 +686,8 @@ SUMMARY
 
 main() {
   parse_args "$@"
-  [[ "${READ_ONLY_SUDO}" == true ]] || log_fail "review INSTALL.md and explicitly select --read-only-sudo (requires NoNewPrivileges=false)"
   require_root
+  [[ "${READ_ONLY_SUDO}" == true ]] || log_fail "review INSTALL.md and explicitly select --read-only-sudo (requires NoNewPrivileges=false)"
   phase_preflight
   phase_user
   phase_dirs

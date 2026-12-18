@@ -443,7 +443,8 @@ def test_installer_requires_reviewed_profile() -> None:
         [
             "bash",
             "-c",
-            f"source {INSTALL_SCRIPT}; require_root() {{ exit 99; }}; main --non-interactive",
+            f"source {INSTALL_SCRIPT}; require_root() {{ :; }}; "
+            "phase_preflight() { exit 99; }; main --non-interactive",
         ],
         capture_output=True,
         text=True,
