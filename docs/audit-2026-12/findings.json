@@ -1,0 +1,228 @@
+{
+  "commit": "059d2f3e510553ac0e59e58f414749b9d41fca91",
+  "date": "2026-12-18",
+  "scope": "repository-only",
+  "status": "open",
+  "findings": [
+    {
+      "id": "A01",
+      "title": "Неизвестный SMART выглядит как отсутствие тревоги",
+      "severity": "P1",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/storcli/models.py:121",
+      "requirements": [
+        "C4"
+      ],
+      "evidence": [
+        "R"
+      ],
+      "package": "K1",
+      "effort": "M"
+    },
+    {
+      "id": "A02",
+      "title": "Ключ диска не связывается с адресом строки",
+      "severity": "P1",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/storcli/parser.py:441",
+      "requirements": [
+        "C3",
+        "C7",
+        "E2"
+      ],
+      "evidence": [
+        "R"
+      ],
+      "package": "K1",
+      "effort": "M"
+    },
+    {
+      "id": "A03",
+      "title": "Карточка и проверка свежести выбирают разные снимки",
+      "severity": "P1",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/services/overview.py:633",
+      "requirements": [
+        "E2",
+        "W1"
+      ],
+      "evidence": [
+        "D",
+        "H"
+      ],
+      "package": "K2",
+      "effort": "M"
+    },
+    {
+      "id": "A04",
+      "title": "Неполная разметка получает метку Live",
+      "severity": "P2",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/static/js/live-refresh.js:120",
+      "requirements": [
+        "W1"
+      ],
+      "evidence": [
+        "B2"
+      ],
+      "package": "K2",
+      "effort": "S"
+    },
+    {
+      "id": "A05",
+      "title": "Свежая установка не согласует права и критерий готовности",
+      "severity": "P1",
+      "kind": "риск",
+      "confidence": "высокая для конфигурации, средняя для последствий",
+      "location": "scripts/install.sh:463",
+      "requirements": [
+        "C1",
+        "O1",
+        "L1"
+      ],
+      "evidence": [
+        "L",
+        "H"
+      ],
+      "package": "K3",
+      "effort": "L"
+    },
+    {
+      "id": "A06",
+      "title": "После отказа между DDL и записью ревизии запуск не восстанавливается",
+      "severity": "P2",
+      "kind": "дефект восстановления",
+      "confidence": "высокая",
+      "location": "migrations/versions/0010_event_outcome.py:13",
+      "requirements": [
+        "D2"
+      ],
+      "evidence": [
+        "D",
+        "H"
+      ],
+      "package": "K4",
+      "effort": "M"
+    },
+    {
+      "id": "A07",
+      "title": "Потеря экстремума при инверсии сроков хранения",
+      "severity": "P2",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/db/retention.py:236",
+      "requirements": [
+        "E4"
+      ],
+      "evidence": [
+        "D"
+      ],
+      "package": "K4",
+      "effort": "S"
+    },
+    {
+      "id": "A08",
+      "title": "Locate принимает противоречивое подтверждение",
+      "severity": "P2",
+      "kind": "дефект",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/web/routes.py:693",
+      "requirements": [
+        "W2"
+      ],
+      "evidence": [
+        "H"
+      ],
+      "package": "K5",
+      "effort": "M"
+    },
+    {
+      "id": "A09",
+      "title": "Диагностика Rich раскрывает локальные данные",
+      "severity": "P2",
+      "kind": "дефект dev-профиля",
+      "confidence": "высокая в стенде",
+      "location": "src/megaraid_dashboard/services/scheduler.py:450",
+      "requirements": [
+        "O1"
+      ],
+      "evidence": [
+        "R"
+      ],
+      "package": "K5",
+      "effort": "S"
+    },
+    {
+      "id": "A10",
+      "title": "Отмена чтения оставляет процесс работать",
+      "severity": "P2",
+      "kind": "дефект очистки",
+      "confidence": "высокая",
+      "location": "src/megaraid_dashboard/storcli/runner.py:262",
+      "requirements": [
+        "C2",
+        "S1"
+      ],
+      "evidence": [
+        "P"
+      ],
+      "package": "K5",
+      "effort": "M"
+    },
+    {
+      "id": "A11",
+      "title": "plan не проверяет полноту автономной установки",
+      "severity": "P2",
+      "kind": "пробел проверки",
+      "confidence": "высокая",
+      "location": "scripts/deploy_release.py:1289",
+      "requirements": [
+        "L1"
+      ],
+      "evidence": [
+        "L"
+      ],
+      "package": "K3",
+      "effort": "M"
+    },
+    {
+      "id": "A12",
+      "title": "Покрытие пропускает повтор инцидента и неверный итог PD",
+      "severity": "P2",
+      "kind": "пробел проверки",
+      "confidence": "высокая",
+      "location": "tests/test_services/test_event_detector.py:234",
+      "requirements": [
+        "Q1"
+      ],
+      "evidence": [
+        "M2",
+        "M3b",
+        "I"
+      ],
+      "package": "K6",
+      "effort": "S"
+    },
+    {
+      "id": "A13",
+      "title": "Исторические инструкции требуют явной привязки к версии",
+      "severity": "P3",
+      "kind": "документация",
+      "confidence": "высокая",
+      "location": "docs/ARCHITECTURE.md:360",
+      "requirements": [
+        "L1",
+        "C1"
+      ],
+      "evidence": [
+        "статика"
+      ],
+      "package": "K6",
+      "effort": "S"
+    }
+  ]
+}
