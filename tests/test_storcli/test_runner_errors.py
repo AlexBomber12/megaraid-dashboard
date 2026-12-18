@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -151,15 +152,17 @@ async def test_cancel_reaps_without_retry(
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux process groups and procfs")
-@pytest.mark.parametrize("mode", ["wait", "exit", "cancel"])
+@pytest.mark.parametrize("mode", ["wait", "exit", "cancel", "detached"])
 async def test_inherited_pipe_does_not_delay_shutdown(tmp_path: Path, mode: str) -> None:
     executable = tmp_path / "fake"
     marker = tmp_path / "child"
+    sleeper = "setsid sleep" if mode == "detached" else "sleep"
     executable.write_text(
         '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'
-        'sleep 7 &\necho "$!" > child\n' + ("exit 0\n" if mode == "exit" else "wait\n")
+        f'{sleeper} 7 &\necho "$!" > child\n' + ("exit 0\n" if mode == "exit" else "wait\n")
     )
     executable.chmod(0o700)
+    descriptors = len(os.listdir("/proc/self/fd"))
     started = asyncio.get_running_loop().time()
     task = asyncio.create_task(
         run_storcli(
@@ -181,6 +184,13 @@ async def test_inherited_pipe_does_not_delay_shutdown(tmp_path: Path, mode: str)
             await task
     assert asyncio.get_running_loop().time() - started < 5
     stat = Path("/proc") / marker.read_text().strip() / "stat"
+    if mode == "detached":
+        # The independent session is still alive. Its open write ends must
+        # not pin a pair of descriptors in the dashboard after each timeout.
+        await asyncio.sleep(0.1)
+        assert stat.read_text().split()[2] != "Z"
+        assert len(os.listdir("/proc/self/fd")) == descriptors
+        return
     with contextlib.suppress(FileNotFoundError):
         assert stat.read_text().split()[2] == "Z"
 

@@ -223,6 +223,14 @@ async def _stop_command(process: asyncio.subprocess.Process) -> None:
             await process.wait()
     except OSError as exc:  # Includes TimeoutError from the cleanup deadline.
         LOGGER.warning("storcli_cleanup_incomplete", reason=type(exc).__name__)
+    finally:
+        # Process exposes no public pipe-close method. Follow CPython's
+        # Process._read_stream for the two PIPEs we opened, even if a second
+        # cancellation interrupted communicate(). Closing is idempotent.
+        transport = getattr(process, "_transport", None)
+        if transport is not None:
+            for fd in (1, 2):
+                transport.get_pipe_transport(fd).close()
 
 
 async def run_storcli(
