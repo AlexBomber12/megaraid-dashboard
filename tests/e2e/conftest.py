@@ -396,8 +396,6 @@ def snapshot_with_drives(fresh_db: str) -> str:
     database, bypassing the storcli collector path while still exercising the
     route handlers end to end via the live server.
     """
-    from datetime import UTC, datetime, timedelta
-
     from megaraid_dashboard.db import (
         CacheVaultSnapshot,
         ControllerSnapshot,

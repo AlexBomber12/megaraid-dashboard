@@ -209,6 +209,7 @@ def test_success_waits_for_fresh_observation_and_prevents_duplicate_command(
     expect(start).to_be_disabled()
     # A page refresh with the same saved sample must retain pending state.
     page.get_by_role("button", name="Refresh now", exact=True).click()
+    expect(page.locator("[data-live-status]")).to_have_attribute("data-state", "live")
     expect(row.locator("[data-controller-action-status]")).to_contain_text("Command accepted")
     expect(start).to_be_disabled()
     with app.state.session_factory() as session, session.begin():
