@@ -27,12 +27,41 @@ Build a sustainable, maintainable replacement for MSM that survives kernel and O
 - Prefer explicit over clever.
 - Do not use `print` statements in library code; use `structlog`.
 
-# Testing
+# Engineering verification
 
-- Use `pytest` with asyncio mode `auto`.
-- Tests must never call real `storcli` or touch real hardware; mock the `storcli` wrapper at the boundary.
-- The default suite enforces 100% statement and branch coverage via `--cov-branch --cov-fail-under=100` in `pyproject.toml`. Keep the existing gate; do not disable it to fix failures.
-- Integration tests live under `tests/integration/` and are skipped by default with a marker.
+- Before consequential work, state the intended outcome, acceptance criteria, invariants,
+  failure cases and forbidden side effects. Trace them to the request, contracts, operator
+  needs or independent examples. Implementation and current tests alone cannot define success.
+- Match effort to consequence and complexity. Keep useful pytest checks (asyncio auto) for
+  calculations, transformations, parsing, validation, transitions, authorization, error
+  classification and safety. Prefer real component interactions and browser journeys for
+  cross-layer behavior. Require neither a test per function nor quotas. The existing CI
+  coverage gate remains binding until separately revised. Never bypass it or use its score
+  as acceptance evidence. Run isolated integration and E2E separately (see .github/workflows/ci.yml).
+- Tests never use hardware or real StorCLI. Substitute only the external boundary where
+  practical. Verify isolation of paths, credentials, SQLite, sockets and notification sinks
+  before migrations, faults, mutations or recovery drills. Use disposable copies. Check
+  dry-run validation against execution and prove absence of forbidden effects. Verify actual
+  execution separately in isolation.
+- Reproduce defects before fixing when feasible and replay afterward. Preserve regression
+  evidence from real incidents. Never weaken assertions, change fixtures or expectations,
+  swallow errors or disable checks for a pass. Contract changes need independent justification.
+  Periodically challenge tests with plausible faults and consolidate only proven redundancy.
+- Examine relevant recovery, idempotency, overlap, retries, deadlines, resource bounds, logs,
+  data integrity, compatibility, deployment and rollback. Prefer simple solutions with a
+  demonstrated benefit over new abstractions, switches or permanent test infrastructure.
+- For consequential work use an independent reviewer or fresh context when available. Supply
+  requirements, criteria, architecture and evidence. Ask for challenges to assumptions,
+  dependencies, regressions and failure paths. Otherwise do a separate adversarial pass and
+  disclose reduced independence. Record actual review scope. Review supplements execution.
+- Check the original objective against observable results, persisted state, errors and side
+  effects. Build, lint, test success or review alone cannot establish completion. Report
+  verified outcomes, inferences, assumptions, blocked and untested cases separately.
+- Investigation grants no production authority. Require specific explicit authorization for
+  controller writes, destructive storage commands, production data/config changes, restarts,
+  deployments and external notifications. Preserve the controls below even when authorized.
+  Verify installed revision and schema separately from checkout. Follow docs/RUNBOOK.md and
+  docs/VERSIONED_DEPLOYMENT.md. Application rollback does not restore SQLite.
 
 # Architecture Rules
 
@@ -73,8 +102,8 @@ Build a sustainable, maintainable replacement for MSM that survives kernel and O
 
 - LSI MegaRAID SAS 9270CV-8i, chip SAS 2208, firmware 23.34.0-0019.
 - `megaraid_sas` driver 07.727.x on kernel 6.8.
-- Production host `192.168.50.2` running Ubuntu 24.04.
-- `storcli64` at `/usr/local/sbin/storcli64`.
+- Documented production target `192.168.50.2` running Ubuntu 24.04.
+- Generic path `/usr/local/sbin/storcli64`. Preserve SERVER's pinned path and hash in `docs/CURRENT_STATE.md` and verify current protected settings before intervention.
 
 # Out Of Scope (For Now)
 
@@ -98,7 +127,7 @@ Project-specific equivalents for orchestrator-level concepts:
 
 - Integration tests in this project: `tests/integration/`, skipped by default via marker.
 - This project has no external testbed repository.
-- CI workflow: `.github/workflows/ci.yml` runs Ruff, strict mypy, the default pytest suite with 100% statement/branch coverage, isolated integration tests and Chromium E2E. `scripts/ci.sh` runs local lint/type/shell/unit/integration checks; E2E runs separately.
+- CI workflow: `.github/workflows/ci.yml` runs Ruff, strict mypy, the default pytest suite with the configured coverage gate, isolated integration tests and Chromium E2E. `scripts/ci.sh` runs local lint/type/shell/unit/integration checks; E2E runs separately.
 - This project has no `task_status.py` module; it is not part of pipeline-orchestrator.
 
 <!-- pipeline-orchestrator: managed BEGIN work_modes -->
