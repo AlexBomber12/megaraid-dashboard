@@ -35,7 +35,11 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     existing_connection = config.attributes.get("connection")
     if isinstance(existing_connection, Connection):
-        _run_migrations_with_connection(existing_connection)
+        if existing_connection.in_transaction():
+            _run_migrations_with_connection(existing_connection)
+        else:
+            with existing_connection.begin():
+                _run_migrations_with_connection(existing_connection)
         return
 
     section = config.get_section(config.config_ini_section, {})
@@ -47,11 +51,15 @@ def run_migrations_online() -> None:
         future=True,
     )
 
-    with connectable.connect() as connection:
+    with connectable.begin() as connection:
         _run_migrations_with_connection(connection)
 
 
 def _run_migrations_with_connection(connection: Connection) -> None:
+    # sqlite3 legacy transaction mode does not start a transaction for DDL.
+    # Acquire the writer before Alembic reads the revision, including at startup.
+    if connection.dialect.name == "sqlite" and not connection.connection.in_transaction:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
