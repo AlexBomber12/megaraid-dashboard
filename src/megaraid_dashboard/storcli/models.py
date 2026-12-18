@@ -281,7 +281,16 @@ class PhysicalDrive(StorcliModel):
     @field_validator("smart_alert", mode="before")
     @classmethod
     def parse_smart_alert(cls, value: Any) -> bool:
-        return _yes_no_to_bool(value)
+        # Only explicit negative evidence may clear a pending drive incident.
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            flag = value.strip().casefold()
+            if flag in {"yes", "y", "true", "on", "1", "present"}:
+                return True
+            if flag in {"no", "n", "false", "off", "0", "absent"}:
+                return False
+        raise ValueError("unrecognized SMART alert flag")
 
     @field_validator("sas_address", mode="before")
     @classmethod
