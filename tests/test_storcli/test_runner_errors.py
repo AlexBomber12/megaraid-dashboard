@@ -99,3 +99,46 @@ async def test_empty_stderr_returns_empty_tail(monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(StorcliCommandFailed) as exc_info:
         await run_storcli(["/c0", "show", "all"], use_sudo=False, binary_path="storcli64")
     assert "exited with code 5" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize("already_exited", [False, True])
+async def test_cancel_reaps_without_retry(
+    monkeypatch: pytest.MonkeyPatch, already_exited: bool, write: bool
+) -> None:
+    started = asyncio.Event()
+    launches = []
+
+    class Child(_Process):
+        async def communicate(self) -> tuple[bytes, bytes]:
+            started.set()
+            if not self.killed:
+                await asyncio.sleep(10)
+            return b"", b""
+
+        def kill(self) -> None:
+            super().kill()
+            if already_exited:
+                raise ProcessLookupError
+
+    child = Child(b"", b"", 0)
+
+    async def spawn(*args: str, **kwargs: Any) -> Child:
+        launches.append(args)
+        return child
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    command = ["/c0/e252/s7", "stop", "locate"] if write else ["/c0", "show", "all"]
+    task = asyncio.create_task(run_storcli(command, use_sudo=False, binary_path="storcli64"))
+    await asyncio.wait_for(started.wait(), 2)
+    task.cancel()
+    if write:
+        with pytest.raises(StorcliCommandFailed, match="outcome unknown") as failure:
+            await task
+        assert isinstance(failure.value.__cause__, asyncio.CancelledError)
+    else:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert len(launches) == 1
+    assert child.killed and child.waited

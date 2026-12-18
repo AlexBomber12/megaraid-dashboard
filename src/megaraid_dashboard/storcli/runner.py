@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from time import monotonic
 from typing import Any, Literal, cast
 
@@ -261,9 +262,19 @@ async def run_storcli(
 
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), timeout_seconds)
-    except TimeoutError as exc:
-        process.kill()
+    except (TimeoutError, asyncio.CancelledError) as exc:
+        # wait_for cancelled the pipe readers. Drain any buffered output before
+        # waiting so a paused pipe cannot keep the subprocess transport open.
+        with suppress(ProcessLookupError):
+            process.kill()
+        await process.communicate()
         await process.wait()
+        if isinstance(exc, asyncio.CancelledError):
+            if "show" not in command_args:
+                raise StorcliCommandFailed(
+                    "Cancelled after launch. Controller outcome unknown. Inspect before retrying."
+                ) from exc
+            raise
         raise StorcliCommandFailed(f"storcli timed out after {timeout_seconds} seconds") from exc
 
     duration_seconds = monotonic() - started_at
@@ -297,7 +308,9 @@ async def run_storcli(
 
     if not isinstance(parsed, dict):
         raise StorcliParseError("storcli JSON root is not an object")
-    if authorization_path is not None and "show" not in command_args:
+    if "show" not in command_args and (
+        authorization_path is not None or command_args[-2:] == ["locate", "J"]
+    ):
         try:
             _WriteResponse.model_validate(parsed)
         except ValidationError as exc:

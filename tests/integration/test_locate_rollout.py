@@ -1,5 +1,6 @@
 """Real rollout gate with the existing disposable fake StorCLI boundary."""
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -65,7 +66,18 @@ def test_post_inventory_is_closed(
 @pytest.mark.parametrize("active", [False, True])
 @pytest.mark.parametrize("action", ["start", "stop"])
 @pytest.mark.parametrize(
-    "fault", ["success", "failure", "missing", "unknown", "nonzero", "timeout", "audit"]
+    "fault",
+    [
+        "success",
+        "failure",
+        "missing",
+        "unknown",
+        "nonzero",
+        "timeout",
+        "audit",
+        "wrong-controller",
+        "nested-failure",
+    ],
 )
 def test_locate_result_and_window_matrix(
     active,
@@ -111,6 +123,8 @@ def test_locate_result_and_window_matrix(
         audit = session.scalars(select(Event).where(Event.category == "operator_action")).all()
         assert len(audit) == (0 if fault == "audit" else 1)
         if audit:
+            if permitted and fault in {"wrong-controller", "nested-failure"}:
+                assert "succeeded" not in audit[0].summary
             assert audit[0].operator_username == E2E_ADMIN_USERNAME
             assert f"locate {action} drive 252:7" in audit[0].summary
     if permitted and fault == "success":
@@ -243,3 +257,44 @@ def test_expired_window_preserves_outer_locate_gates(
     assert fake_storcli.calls == []
     with app.state.session_factory() as session:
         assert session.scalars(select(Event).where(Event.category == "operator_action")).all() == []
+
+
+def test_cancel_after_launch_records_uncertainty(
+    client, _live_server_handle, fake_storcli, monkeypatch
+):
+    app = _live_server_handle.app
+    app.state.settings = app.state.settings.model_copy(
+        update={"controller_read_only": False, "controller_action_capability": "locate"}
+    )
+    calls = []
+
+    class CancelledChild:
+        killed = False
+        waited = False
+
+        async def communicate(self):
+            if not self.killed:
+                raise asyncio.CancelledError
+            return b"", b""
+
+        def kill(self):
+            self.killed = True
+
+        async def wait(self):
+            self.waited = True
+
+    child = CancelledChild()
+
+    async def spawn(*args, **kwargs):
+        calls.append(args)
+        return child
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    response = client.post("/drives/252:7/locate/stop")
+    assert response.status_code == 502
+    assert "LED state is unverified" in response.json()["message"]
+    assert child.killed and child.waited
+    assert len(calls) == 1 and calls[0][-4:] == ("/c0/e252/s7", "stop", "locate", "J")
+    with app.state.session_factory() as session:
+        audit = session.scalars(select(Event).where(Event.category == "operator_action")).one()
+        assert "outcome unknown" in audit.summary
