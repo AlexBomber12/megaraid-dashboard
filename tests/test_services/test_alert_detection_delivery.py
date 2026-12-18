@@ -356,6 +356,7 @@ async def test_confirmed_cachevault_loss_is_distinct_from_unknown_probe(pipeline
         "swapped_rows",
         "wrong_key",
         "conflicting_detail",
+        "invalid_summary",
         "unknown_status",
         "wrong_controller",
         "cv_disagree",
@@ -417,6 +418,11 @@ async def test_incomplete_inventory_is_uncertainty_never_hardware_failure(
         data = pipeline.response("/c0/eall/sall")
         a, b = "Drive /c0/e252/s0", "Drive /c0/e252/s1"
         data[a], data[b] = data[b], data[a]
+    elif damage == "invalid_summary":
+        data = pipeline.response("/c0/eall/sall")
+        key = "Drive /c0/e252/s0"
+        data[key] = ["invalid"]
+        data[key + " - Detailed Information"][key + " State"]["DID"] = 14
     elif damage == "conflicting_detail":
         data = pipeline.response("/c0/eall/sall")
         key = "Drive /c0/e252/s0"

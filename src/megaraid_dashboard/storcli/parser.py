@@ -116,7 +116,7 @@ def parse_physical_drives(payload: dict[str, Any]) -> list[PhysicalDrive]:
     try:
         response = _response_data(controller)
         physical_drives = [
-            _parse_physical_drive(response, drive_key, drive_rows[0])
+            _parse_physical_drive(response, drive_key, _mapping(drive_rows[0]))
             for drive_key, drive_rows in _drive_rows(response)
         ]
         return sorted(
