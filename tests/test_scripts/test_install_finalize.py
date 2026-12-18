@@ -474,3 +474,32 @@ def test_readiness_checks_persisted_timestamp(tmp_path: Path) -> None:
         conn.execute("INSERT INTO controller_snapshots(captured_at) VALUES (datetime('now'))")
     assert subprocess.run(cmd, check=False).returncode == 0
     assert subprocess.run([*cmd[:-1], "3"], check=False).returncode != 0
+
+
+def test_snapshot_baseline_accepts_only_empty_or_readable_database(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    db = tmp_path / "initial.db"
+    db.touch()
+    script = f'source {INSTALL_SCRIPT}; sudo() {{ shift 2; "$@"; }}; snapshot_probe "$1"'
+
+    def baseline() -> tuple[int, str]:
+        result = subprocess.run(
+            ["bash", "-c", script, "bash", str(db)], text=True, capture_output=True, check=False
+        )
+        return result.returncode, result.stdout.strip()
+
+    assert baseline() == (0, "0")
+    with closing(sqlite3.connect(db, isolation_level=None)) as conn:
+        conn.execute("CREATE TABLE alembic_version(version_num TEXT PRIMARY KEY)")
+        assert baseline() == (0, "0")
+        conn.execute("INSERT INTO alembic_version VALUES ('0009_event_deliveries')")
+        assert baseline() == (1, "")
+        conn.execute("CREATE TABLE controller_snapshots(id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO controller_snapshots VALUES (5)")
+        assert baseline() == (0, "5")
+        conn.execute("BEGIN EXCLUSIVE")
+        assert baseline() == (1, "")
+    db.write_bytes(b"invalid sqlite database")
+    assert baseline() == (1, "")

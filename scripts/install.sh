@@ -578,7 +578,18 @@ from pathlib import Path
 try:
     with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
         if len(sys.argv) == 2:
-            print(db.execute("SELECT coalesce(max(id), 0) FROM controller_snapshots").fetchone()[0])
+            # A failed first boot can leave an empty file or only Alembic's empty
+            # revision table. Let preflight initialize these, never mask read errors.
+            objects = set(db.execute(
+                "SELECT type, name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'"
+            ))
+            if not objects or (
+                objects == {("table", "alembic_version")}
+                and db.execute("SELECT version_num FROM alembic_version LIMIT 1").fetchone() is None
+            ):
+                print(0)
+            else:
+                print(db.execute("SELECT coalesce(max(id), 0) FROM controller_snapshots").fetchone()[0])
             sys.exit(0)
         row = db.execute(
             "SELECT 1 FROM controller_snapshots WHERE id > ? AND captured_at >= ? "
