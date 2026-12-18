@@ -158,12 +158,27 @@ this checkout into `/opt/megaraid-dashboard/src`.
 
 ## Step 2: Run scripts/install.sh
 
+This fresh installer requires an explicit `--read-only-sudo` selection. It renders
+`NoNewPrivileges=false` for this unit so sudo can elevate for exact read commands,
+including foreign configuration inspection. The hardened template stays unchanged.
+Review effective account grants and unit overrides first. Never use this installer
+to upgrade a managed service or preserve an action profile. It sets read-only mode,
+disables controller actions and replaces its sudoers fragment. If elevation is
+unacceptable, stop here. Do not grant the account raw device access.
+
+The installer waits for a new SQLite snapshot after restart in addition to HTTP
+liveness (one collection interval plus 150 seconds, checked every five seconds). Use the default 300 second interval
+during commissioning. Failure leaves the service available for inspection.
+Verify the actual stored data, effective permissions and denied actions on an
+isolated host before acceptance. A snapshot alone cannot prove optional reads.
+
+
 This runs the production installer. It wraps the previous installer work: pre-flight checks,
 service user and directory creation, virtual environment setup, package installation, config
 wizard, sudoers allowlist, systemd unit, journald retention, start, and health smoke test.
 
 ```bash
-sudo bash scripts/install.sh
+sudo bash scripts/install.sh --read-only-sudo
 ```
 
 Expected output includes the phase labels and final summary:

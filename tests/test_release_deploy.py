@@ -63,6 +63,7 @@ def inputs(tmp_path: Path) -> tuple[Path, str]:
     data = {
         "source.tar": source_archive(),
         "runtime-lock.txt": b"dependency==1.2.3\n",
+        "wheels/dependency-1.2.3-py3-none-any.whl": b"synthetic dependency",
         "wheels/megaraid_dashboard-0.1.0-py3-none-any.whl": wheel_archive(),
     }
     for name, value in data.items():
@@ -515,7 +516,10 @@ def test_bundle_command_and_plan_are_unprivileged_and_nonmutating(
         == 0
     )
     assert json.loads(capsys.readouterr().out)["service_modified"] is False
-    assert len(list(output.rglob("*.whl"))) == 1
+    assert sorted(path.name for path in output.rglob("*.whl")) == [
+        "dependency-1.2.3-py3-none-any.whl",
+        "megaraid_dashboard-0.1.0-py3-none-any.whl",
+    ]
 
 
 def test_root_path_checks_every_component(tmp_path: Path) -> None:
@@ -850,3 +854,15 @@ def test_preflight_refusal_is_durable_and_can_be_rechecked_without_relaxing_guar
     with sqlite3.connect(host.paths.database) as connection:
         connection.execute("DELETE FROM system_state WHERE key='maintenance_mode'")
     assert deployment.apply()["state"] == "verified"
+
+
+def test_plan_rejects_hash_consistent_incomplete_bundle(tmp_path: Path) -> None:
+    directory, _ = inputs(tmp_path)
+    manifest = json.loads((directory / "release.json").read_bytes())
+    name = "dependency-1.2.3-py3-none-any.whl"
+    del manifest["wheels"][name]
+    (directory / "wheels" / name).unlink()
+    content = json.dumps(manifest).encode()
+    (directory / "release.json").write_bytes(content)
+    with pytest.raises(deploy.DeployError, match=r"Missing locked wheel: dependency==1\.2\.3"):
+        deploy.Bundle.load(directory, deploy.digest(content))

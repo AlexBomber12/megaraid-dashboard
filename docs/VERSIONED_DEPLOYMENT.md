@@ -27,7 +27,7 @@ retain their own application authorization and audit gates.
 | Command | Effect |
 | --- | --- |
 | `bundle` | Unprivileged construction and validation of a new immutable offline bundle |
-| `plan` | Verify the independently approved manifest hash, all input hashes and source/wheel agreement; no service changes |
+| `plan` | Verify the independently approved manifest hash, all input hashes, locked wheel names and source/wheel agreement; no service changes |
 | `start` | Queue a detached systemd worker; report its unit and durable receipt path |
 | `apply` | Internal root worker; use start for normal operation so SSH loss does not kill it |
 | `status` | Read the persisted receipt plus live service/health; distinguish historical receipt from current state |
@@ -81,6 +81,33 @@ python3 scripts/deploy_release.py bundle \
   --wheelhouse "$build_dir/wheels" --output "$build_dir/bundle" \
   --commit "$candidate_sha" --baseline "$baseline_sha"
 ```
+
+Before transfer, use a disposable, unprivileged Ubuntu 24.04 environment matching
+the target Python 3.12 and architecture. Disconnect networking and exclude controller
+devices, credentials and service sockets. Run against the same approved bundle.
+`plan` only checks presence by normalized project name and exact locked version.
+It never imports staged code. Require the following installation and import to succeed
+and retain the manifest hash with the result. Rebuild if any wheel is missing or incompatible.
+
+```bash
+(
+  set -eu
+  bundle="$(realpath "$build_dir/bundle")"
+  sandbox="$(mktemp -d)"
+  cd "$sandbox"
+  export PIP_CONFIG_FILE=/dev/null PYTHONNOUSERSITE=1
+  python3 -m venv verify
+  verify/bin/python -I -m pip install --no-cache-dir --no-index --no-deps --only-binary=:all: \
+    --find-links "$bundle/wheels" -r "$bundle/runtime-lock.txt" "$bundle"/wheels/megaraid_dashboard-*.whl
+  verify/bin/python -I -m pip check
+  verify/bin/python -I -c 'from megaraid_dashboard.app import create_app'
+  sha256sum "$bundle/release.json"
+)
+```
+
+Discard the sandbox after recording the result. This check does not exercise systemd
+or hardware access. Repeat the read-only collector and migration rehearsal with fake
+hardware and disposable data before approving activation.
 
 Save the printed `manifest_sha256` in the private release receipt. Transfer the bundle
 to a private SERVER staging directory. `source.tar`, `runtime-lock.txt`, every wheel and

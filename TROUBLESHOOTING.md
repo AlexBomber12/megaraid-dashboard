@@ -77,7 +77,7 @@ sudo systemd-run --wait --pipe --collect --uid=raid-monitor --property=WorkingDi
 ### Fixes
 
 - Config validation error: re-run the installer wizard with
-  `sudo bash scripts/install.sh --force-reconfigure`, or edit the exact failing setting
+  `sudo bash scripts/install.sh --read-only-sudo --force-reconfigure` (fresh generic profile only), or edit the exact failing setting
   with `sudoedit /etc/megaraid-dashboard/env`.
 - Port already in use: identify the owner with `sudo lsof -i :8090`, stop the conflicting
   service, or reinstall with a free `APP_PORT`.

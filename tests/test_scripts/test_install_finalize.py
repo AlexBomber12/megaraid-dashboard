@@ -80,20 +80,14 @@ def test_phase_sudoers_writes_valid_fragment(tmp_path: Path) -> None:
         f"  {storcli} /c0/cv show all J, "
         f"  {storcli} /c0/bbu show all J, "
         f"  {storcli} /c0 show patrolread J, "
-        f"  {storcli} /c0 start patrolread J, "
-        f"  {storcli} /c0 stop patrolread J, "
-        f"  {storcli} /c0 set patrolread=on mode=auto J, "
-        f"  {storcli} /c0 set patrolread=on mode=manual J, "
-        f"  {storcli} /c0 set patrolread=off J, "
         f"  {storcli} /c0 show cc J, "
         f"  {storcli} /c0/vall show cc J, "
-        f"  {storcli} ^/c0/v([0-9]+|all) start cc J$, "
-        f"  {storcli} /c0/vall stop cc J, "
-        f"  {storcli} /c0 set cc=conc J, "
-        f"  {storcli} /c0 set cc=seq J\n"
+        f"  {storcli} /c0/fall show all J\n"
         "raid-monitor ALL=(root) NOPASSWD: MEGARAID_DASHBOARD_STORCLI\n"
     )
     assert stat.S_IMODE(sudoers.stat().st_mode) == 0o440
+    if visudo := shutil.which("visudo"):
+        subprocess.run([visudo, "-c", "-f", str(sudoers)], check=True)
 
 
 def test_phase_sudoers_rejects_non_root_owned_storcli(tmp_path: Path) -> None:
@@ -128,7 +122,8 @@ def test_journald_drop_in_file_referenced_by_installer_exists() -> None:
     assert "deploy/journald-megaraid.conf" in INSTALL_SCRIPT.read_text()
 
 
-def test_phase_finalize_retries_healthz_until_ready(tmp_path: Path) -> None:
+@pytest.mark.parametrize("collected", [True, False])
+def test_phase_finalize_retries_healthz_until_ready(tmp_path: Path, collected: bool) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     curl_attempts = tmp_path / "curl-attempts"
@@ -167,12 +162,14 @@ def test_phase_finalize_retries_healthz_until_ready(tmp_path: Path) -> None:
         "#!/bin/sh\nprintf 'raid-host.example\\n'\n",
     )
 
+    _write_executable(bin_dir / "sudo", f"#!/bin/sh\nexit {0 if collected else 1}\n")
     result = subprocess.run(
         ["bash", "-c", f"source {INSTALL_SCRIPT}; phase_finalize"],
         check=False,
         env={
             **os.environ,
             "APP_PORT": "18123",
+            "DATA_DIR": str(tmp_path / "data"),
             "ENV_FILE": str(tmp_path / "env"),
             "INSTALL_PREFIX": str(tmp_path / "prefix"),
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -181,6 +178,11 @@ def test_phase_finalize_retries_healthz_until_ready(tmp_path: Path) -> None:
         capture_output=True,
     )
 
+    if not collected:
+        assert result.returncode != 0
+        assert "no new controller snapshot" in result.stderr
+        assert 'healthz: {"status":"ok"}' in result.stdout
+        return
     assert result.returncode == 0, result.stderr
     assert curl_attempts.read_text() == "3\n"
     assert sleeps.read_text() == "1\n1\n"
@@ -211,6 +213,7 @@ def test_phase_finalize_rejects_non_json_healthz_body(tmp_path: Path) -> None:
         env={
             **os.environ,
             "APP_PORT": "18123",
+            "DATA_DIR": str(tmp_path / "data"),
             "ENV_FILE": str(tmp_path / "env"),
             "INSTALL_PREFIX": str(tmp_path / "prefix"),
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -265,7 +268,7 @@ def test_phase_systemd_renders_unit_with_installed_paths_and_app_port(tmp_path: 
     )
 
     result = subprocess.run(
-        ["bash", "-c", f"source {INSTALL_SCRIPT}; phase_systemd"],
+        ["bash", "-c", f"source {INSTALL_SCRIPT}; parse_args --read-only-sudo; phase_systemd"],
         check=False,
         env={
             **os.environ,
@@ -283,6 +286,8 @@ def test_phase_systemd_renders_unit_with_installed_paths_and_app_port(tmp_path: 
     assert result.returncode == 0, result.stderr
 
     unit = installed_unit.read_text()
+    assert "NoNewPrivileges=false" in unit
+    assert "ProtectSystem=strict" in unit
     assert "User=raid-special" in unit
     assert "Group=raid-special" in unit
     assert f"EnvironmentFile={tmp_path / 'etc' / 'env'}" in unit
@@ -357,6 +362,7 @@ def test_phase_finalize_points_uninstall_to_root_owned_script_copy(tmp_path: Pat
     _write_executable(bin_dir / "curl", '#!/bin/sh\nprintf \'{"status":"ok"}\\n\'\n')
     _write_executable(bin_dir / "hostname", "#!/bin/sh\nprintf 'raid-host.example\\n'\n")
 
+    _write_executable(bin_dir / "sudo", "#!/bin/sh\nexit 0\n")
     prefix = tmp_path / "prefix"
     result = subprocess.run(
         ["bash", "-c", f"source {INSTALL_SCRIPT}; phase_finalize"],
@@ -364,6 +370,7 @@ def test_phase_finalize_points_uninstall_to_root_owned_script_copy(tmp_path: Pat
         env={
             **os.environ,
             "APP_PORT": "18123",
+            "DATA_DIR": str(tmp_path / "data"),
             "ENV_FILE": str(tmp_path / "env"),
             "INSTALL_PREFIX": str(prefix),
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -429,3 +436,70 @@ def _run_phase_sudoers_with_stat(
 def _write_executable(path: Path, content: str) -> None:
     path.write_text(content)
     path.chmod(0o755)
+
+
+def test_installer_requires_reviewed_profile() -> None:
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f"source {INSTALL_SCRIPT}; require_root() {{ :; }}; "
+            "phase_preflight() { exit 99; }; main --non-interactive",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "--read-only-sudo" in result.stderr
+
+
+def test_readiness_checks_persisted_timestamp(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "test.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE controller_snapshots(id INTEGER PRIMARY KEY, captured_at TEXT)")
+        conn.executemany(
+            "INSERT INTO controller_snapshots(captured_at) VALUES (?)",
+            [("2024-01-01 00:00:00",), ("2999-01-01 00:00:00",)],
+        )
+    script = (
+        f'source {INSTALL_SCRIPT}; sudo() {{ shift 2; "$@"; }}; '
+        'snapshot_probe "$1" "$2" "2025-01-01 00:00:00"'
+    )
+    cmd = ["bash", "-c", script, "bash", str(db), "2"]
+    assert subprocess.run(cmd, check=False).returncode != 0
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO controller_snapshots(captured_at) VALUES (datetime('now'))")
+    assert subprocess.run(cmd, check=False).returncode == 0
+    assert subprocess.run([*cmd[:-1], "3"], check=False).returncode != 0
+
+
+def test_snapshot_baseline_accepts_only_empty_or_readable_database(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    db = tmp_path / "initial.db"
+    db.touch()
+    script = f'source {INSTALL_SCRIPT}; sudo() {{ shift 2; "$@"; }}; snapshot_probe "$1"'
+
+    def baseline() -> tuple[int, str]:
+        result = subprocess.run(
+            ["bash", "-c", script, "bash", str(db)], text=True, capture_output=True, check=False
+        )
+        return result.returncode, result.stdout.strip()
+
+    assert baseline() == (0, "0")
+    with closing(sqlite3.connect(db, isolation_level=None)) as conn:
+        conn.execute("CREATE TABLE alembic_version(version_num TEXT PRIMARY KEY)")
+        assert baseline() == (0, "0")
+        conn.execute("INSERT INTO alembic_version VALUES ('0009_event_deliveries')")
+        assert baseline() == (1, "")
+        conn.execute("CREATE TABLE controller_snapshots(id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO controller_snapshots VALUES (5)")
+        assert baseline() == (0, "5")
+        conn.execute("BEGIN EXCLUSIVE")
+        assert baseline() == (1, "")
+    db.write_bytes(b"invalid sqlite database")
+    assert baseline() == (1, "")
