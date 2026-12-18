@@ -1,9 +1,9 @@
 # MegaRAID Dashboard Architecture
 
 Deployment inventory is recorded separately in [CURRENT_STATE.md](CURRENT_STATE.md).
-SERVER uses the `megaraid` account and root HTTPS origin; `raid-monitor` and `/raid/`
-in generic examples are installer/proxy options. Automatic Telegram is configured;
-neutral delivery is proven, while real hardware incidents are tested with mocks.
+On 2026-11-08 SERVER used the `megaraid` account and root HTTPS origin. `raid-monitor` and `/raid/`
+in generic examples are installer/proxy options. The same record covers Telegram configuration and
+a neutral delivery. Hardware incident tests used substitutes.
 The application's own notifier cannot report a total process/host outage.
 
 ```
@@ -42,13 +42,10 @@ state, and nginx owns the public HTTP boundary.
 
 ### Storcli Wrappers
 
-All controller reads and writes go through `src/megaraid_dashboard/storcli/`. The wrapper
-executes `storcli64` with JSON output, optionally through sudo, then validates the returned
-payload into pydantic models. Application code does not parse textual tables and does not
-call `storcli64` directly.
-
-The wrapper is the stability boundary for the project. Kernel and OS upgrades can change
-legacy ioctl behavior, but the application depends on Broadcom's JSON CLI contract instead.
+The StorCLI wrapper requests JSON for snapshots and operator commands and validates the
+responses. Controller log ingestion has a separate text parser for the fixed read
+`/c0 show events type=latest=1000`. Preserve its exact argument list without a JSON flag.
+Both paths depend on the approved CLI binary and the installed access profile.
 
 Command builders for controller and drive operations live in
 `src/megaraid_dashboard/services/drive_actions.py`. They construct explicit argv lists for
@@ -166,26 +163,14 @@ function, and render a template or JSON response. Business rules such as drive-s
 temperature severity, backplane tile severity, active-operation summaries, and chart series
 selection belong in service modules where they can be unit tested without a browser.
 
-### HTMX Polling
+### Browser refresh
 
-The main dashboard page uses HTMX polling for live updates. Initial page load renders the
-full `pages/main.html` template, including the header, page chrome, status bar, and the
-refreshable main-page content.
-
-The refreshable region requests `GET /partials/main-page` every 30 seconds with
-`hx-swap="innerHTML"`. That route is authenticated like the full page, sets
-`Cache-Control: no-cache`, reloads the same main-page view model, and renders only
-`partials/main_page_refresh.html`. The partial contains the controller summary card, drive
-grid, and recent activity timeline; it deliberately excludes page chrome and maintenance
-controls.
-
-This keeps live updates on the stable server-rendered HTML path without adding SSE or
-WebSocket state. Polling continues while the browser tab is in the background; tab visibility
-pausing is a future optimization if the request volume becomes a problem.
-
-The polling interval is 30 seconds by default. It is intentionally a snapshot refresh, not a
-real-time hardware stream; operators should expect UI state to lag the controller until the
-collector and the next HTMX refresh complete.
+`static/js/live-refresh.js` fetches the current page every 30 seconds and updates
+opted-in HTML regions. Visibility and active interactions can pause replacements.
+Drive identity checks protect an open workflow from a stale serial number.
+`events-feed.js` fetches fragments using a cursor and filters. HTMX still handles
+individual controls. A successful page refresh can display an old observation
+when the collector has stalled. Check the observation timestamp separately.
 
 ### State Machine
 
@@ -282,8 +267,9 @@ system state are independent operational tables.
 `/usr/local/sbin/storcli64` in production.
 
 `sudo`
-: Optional privilege boundary for `storcli64`. Production uses a narrow sudoers file that
-allows exact JSON storcli commands for the unprivileged `raid-monitor` user.
+: Optional privilege boundary for `storcli64`. Review the effective unit and exact grants for the service user.
+The controller log requires a separate text read. A unit with `NoNewPrivileges=true`
+cannot gain root through sudo.
 
 SQLite
 : Durable local store for snapshots, events, audit logs, maintenance state, and metric
@@ -310,7 +296,7 @@ namespace.
 ## State Locations
 
 `/var/lib/megaraid-dashboard/megaraid.db`
-: Production SQLite database. Owned by `raid-monitor:raid-monitor` and writable by the
+: Generic installation database, owned by the configured service account and writable by the
 service through the systemd `ReadWritePaths` rule.
 
 `/etc/megaraid-dashboard/env`
@@ -357,7 +343,7 @@ nginx site configuration
 2. nginx authenticates the operator and forwards to FastAPI with the trusted path prefix.
 3. FastAPI route handlers load view models from SQLite through service modules.
 4. Templates render HTML fragments or pages.
-5. HTMX refreshes partials for overview, events, maintenance state, and rebuild progress.
+5. The browser refreshes live regions and polls the events feed.
 
 Write requests follow the same HTTP path, with read-only/capability gates and maintenance
 state, destructive mode and typed serial confirmation where applicable, command building
@@ -372,7 +358,7 @@ controller write is available under the locate-only rollout.
 ## Operational Boundaries
 
 The hardware boundary is `storcli64 -J`. The durable state boundary is SQLite. The public
-network boundary is nginx. The privilege boundary is the `raid-monitor` user plus exact
+network boundary is nginx. The privilege boundary is the configured service account plus exact
 sudoers commands. The code boundary is that routes orchestrate requests while services own
 business logic and the storcli wrapper owns subprocess execution.
 

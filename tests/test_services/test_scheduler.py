@@ -75,7 +75,8 @@ async def test_get_last_collector_run_at_after_successful_cycle(
     service_session_factory: sessionmaker[Session],
 ) -> None:
     service = _service(service_session_factory)
-    before = datetime.now(UTC)
+    completed = datetime(2026, 4, 25, 12, 45, 13, 123456, tzinfo=UTC)
+    monkeypatch.setattr(scheduler_module, "time", completed.timestamp)
 
     async def successful_run_once() -> bool:
         return True
@@ -85,9 +86,7 @@ async def test_get_last_collector_run_at_after_successful_cycle(
     await service._run_collector_cycle()
 
     last_run_at = scheduler_module.get_last_collector_run_at()
-    after = datetime.now(UTC)
-    assert last_run_at is not None
-    assert before <= last_run_at <= after
+    assert last_run_at == completed
 
 
 async def test_run_once_persists_snapshot_and_events(

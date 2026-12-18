@@ -4,6 +4,14 @@ Documentation updated **2026-11-08**. Production acceptance: **2026-11-08**, SER
 health feed. Detailed telemetry and exact backup/status receipts remain private,
 in ignored recovery material. Do not publish credentials, serials or raw logs.
 
+## Scope of this record
+
+The installation below was observed on 2026-11-08. Recheck the running SHA and schema
+with authorization before any rollout. The managed deploy tool at commit `059d2f3`
+requires `0010_event_outcome`. The recorded `0009_event_deliveries` installation
+needs a separately approved migration and tested database restore before that path
+can be used. Reverting code alone leaves the database unchanged.
+
 ## Installed release
 
 **PR #155 is installed and verified; #154 and all earlier fixes are included.** The owner also confirmed on 2026-11-06 that

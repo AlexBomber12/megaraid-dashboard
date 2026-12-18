@@ -403,20 +403,29 @@ async def maintenance_start(body: MaintenanceStartRequest, request: Request) -> 
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=body.duration_minutes)
     username = str(request.scope.get("user_username", "unknown"))
-    with _session(request) as session, session.begin():
-        set_maintenance_state(
-            session,
-            active=True,
-            expires_at=expires_at,
-            started_by=username,
+    try:
+        with _session(request) as session, session.begin():
+            set_maintenance_state(
+                session,
+                active=True,
+                expires_at=expires_at,
+                started_by=username,
+            )
+            record_operator_action(
+                session,
+                username=username,
+                message=(
+                    f"maintenance start duration {body.duration_minutes} min reason: {body.reason}"
+                ),
+                occurred_at=now,
+            )
+    except SQLAlchemyError as exc:
+        LOGGER.error(
+            "maintenance_transaction_failed", action="start", error_type=type(exc).__name__
         )
-        record_operator_action(
-            session,
-            username=username,
-            message=(
-                f"maintenance start duration {body.duration_minutes} min reason: {body.reason}"
-            ),
-            occurred_at=now,
+        return JSONResponse(
+            {"error": "Maintenance update could not be confirmed. Refresh before retrying."},
+            status_code=500,
         )
     return JSONResponse(
         {
@@ -431,16 +440,23 @@ async def maintenance_start(body: MaintenanceStartRequest, request: Request) -> 
 async def maintenance_stop(request: Request) -> JSONResponse:
     now = datetime.now(UTC)
     username = str(request.scope.get("user_username", "unknown"))
-    with _session(request) as session, session.begin():
-        prior = get_maintenance_state(session, now=now)
-        set_maintenance_state(session, active=False, expires_at=None, started_by=None)
-        if prior.active:
-            record_operator_action(
-                session,
-                username=username,
-                message="maintenance stop",
-                occurred_at=now,
-            )
+    try:
+        with _session(request) as session, session.begin():
+            prior = get_maintenance_state(session, now=now)
+            set_maintenance_state(session, active=False, expires_at=None, started_by=None)
+            if prior.active:
+                record_operator_action(
+                    session,
+                    username=username,
+                    message="maintenance stop",
+                    occurred_at=now,
+                )
+    except SQLAlchemyError as exc:
+        LOGGER.error("maintenance_transaction_failed", action="stop", error_type=type(exc).__name__)
+        return JSONResponse(
+            {"error": "Maintenance update could not be confirmed. Refresh before retrying."},
+            status_code=500,
+        )
     return JSONResponse({"active": False})
 
 
@@ -761,12 +777,11 @@ def _record_locate_operator_action_sync(
                 username=str(request.scope.get("user_username", "unknown")),
                 message=f"locate {action} drive {enclosure_id}:{slot_id} {outcome}",
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action=action,
-            outcome=outcome,
-            username=str(request.scope.get("user_username", "unknown")),
             enclosure_id=enclosure_id,
             slot_id=slot_id,
         )
@@ -1157,11 +1172,11 @@ def _record_advanced_drive_operator_action_sync(
                 category=category,
                 message=f"{message} {outcome}",
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action=category,
-            outcome=outcome,
         )
         raise
 
@@ -1513,13 +1528,13 @@ def _record_replace_operator_action_sync(
             )
             if verified_state is not None:
                 event.after_json = {"verified_state": verified_state}
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action=f"replace_{step}",
             enclosure_id=enclosure_id,
             slot_id=slot_id,
-            outcome=outcome,
         )
         raise
 
@@ -2134,9 +2149,10 @@ def _record_rebuild_complete_once_sync(
                 message=f"rebuild complete drive {enclosure_id}:{slot_id}",
             )
             session.commit()
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action="rebuild_complete",
             enclosure_id=enclosure_id,
             slot_id=slot_id,
@@ -2259,13 +2275,13 @@ def _record_insert_operator_action_sync(
             )
             if precheck_only:
                 audit.after_json = {"read_only_precheck": "replace_insert"}
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action="replace_insert",
             enclosure_id=enclosure_id,
             slot_id=slot_id,
-            outcome=outcome,
         )
         raise
 
@@ -2688,11 +2704,11 @@ def _record_patrol_read_operator_action_sync(
                 username=str(request.scope.get("user_username", "unknown")),
                 message=f"{message} {outcome}",
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action="patrol_read",
-            outcome=outcome,
         )
         raise
 
@@ -3126,11 +3142,11 @@ def _record_consistency_check_operator_action_sync(
                 username=str(request.scope.get("user_username", "unknown")),
                 message=f"{message} {outcome}",
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action="consistency_check",
-            outcome=outcome,
         )
         raise
 
@@ -3304,11 +3320,11 @@ def _record_controller_buzzer_operator_action_sync(
                 message=f"{message} {outcome}",
                 category=category,
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action=category,
-            outcome=outcome,
         )
         raise
 
@@ -3942,11 +3958,11 @@ def _record_foreign_config_operator_action_sync(
                 username=str(request.scope.get("user_username", "unknown")),
                 message=f"foreign config {action} digest={rendered_digest} {outcome}",
             )
-    except SQLAlchemyError:
-        LOGGER.exception(
+    except SQLAlchemyError as exc:
+        LOGGER.error(
             "operator_action_audit_failed",
+            error_type=type(exc).__name__,
             action=f"foreign_config_{action}",
-            outcome=outcome,
         )
         raise
 
