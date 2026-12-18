@@ -206,7 +206,7 @@ def load_controller_detail_view_model(
 ) -> ControllerDetailViewModel:
     now = datetime.now(UTC)
     start_time = _require_aware_utc(app_start_time)
-    snapshot = get_latest_snapshot(session)
+    snapshot = get_latest_snapshot(session, as_of=now)
     raw_json = {} if snapshot is None or snapshot.raw_json is None else snapshot.raw_json
     return ControllerDetailViewModel(
         page_title="Controller",

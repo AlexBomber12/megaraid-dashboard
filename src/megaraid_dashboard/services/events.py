@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from megaraid_dashboard.db.dao import current_snapshot_id
 from megaraid_dashboard.db.models import ControllerSnapshot, Event
 from megaraid_dashboard.services.event_levels import dashboard_level
 
@@ -293,9 +294,9 @@ def _filter_inputs(values: tuple[str, ...], legacy_value: str | None) -> tuple[s
 
 def _latest_captured_at(session: Session) -> datetime | None:
     captured_at = session.scalar(
-        select(ControllerSnapshot.captured_at)
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
+        select(ControllerSnapshot.captured_at).where(
+            ControllerSnapshot.id == current_snapshot_id().scalar_subquery()
+        )
     )
     return None if captured_at is None else _require_aware_utc(captured_at)
 

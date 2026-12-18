@@ -73,8 +73,9 @@ def test_disk_change_reloads_identity_and_initializes_new_wizard(
     expect(wizard.locator("[data-replace-action='run-step1']")).to_be_enabled()
 
 
+@pytest.mark.parametrize("partial", [False, True])
 def test_disk_change_blocks_old_serial_without_resetting_active_wizard(
-    authenticated_page: Page, live_server: str, snapshot_with_drives: str
+    authenticated_page: Page, live_server: str, snapshot_with_drives: str, partial: bool
 ) -> None:
     page = authenticated_page
     login_and_navigate(page, f"{live_server}/drives/252:0")
@@ -89,6 +90,13 @@ def test_disk_change_blocks_old_serial_without_resetting_active_wizard(
         "request", lambda request: posted.append(request.url) if request.method == "POST" else None
     )
     _replace_disk(snapshot_with_drives)
+    if partial:
+
+        def truncate(route: Route) -> None:
+            response = route.fetch()
+            route.fulfill(response=response, body=response.text().split("<footer")[0])
+
+        page.route(f"{live_server}/drives/252:0", truncate, times=1)
     page.evaluate("window.liveRefresh.refresh()")
 
     expect(page.locator("body")).to_have_attribute("data-live-stale", "identity")

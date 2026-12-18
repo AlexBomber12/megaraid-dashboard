@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from megaraid_dashboard import __version__
 from megaraid_dashboard.config import Settings, get_settings
 from megaraid_dashboard.db.dao import (
+    current_snapshot_id,
     get_latest_snapshot,
     get_maintenance_state,
     maintenance_writes_enabled,
@@ -1454,7 +1455,12 @@ def _load_latest_drive_for_slot(
             .join(ControllerSnapshot, PhysicalDriveSnapshot.snapshot_id == ControllerSnapshot.id)
             .where(PhysicalDriveSnapshot.enclosure_id == enclosure_id)
             .where(PhysicalDriveSnapshot.slot_id == slot_id)
-            .order_by(ControllerSnapshot.captured_at.desc(), PhysicalDriveSnapshot.id.desc())
+            .where(ControllerSnapshot.captured_at <= datetime.now(UTC))
+            .order_by(
+                ControllerSnapshot.captured_at.desc(),
+                ControllerSnapshot.id.desc(),
+                PhysicalDriveSnapshot.id.desc(),
+            )
             .limit(1)
         ).one_or_none()
 
@@ -1465,9 +1471,7 @@ def _latest_snapshot_has_disk_group(
     dg_id: int,
 ) -> bool:
     with _session(request) as session:
-        latest_snapshot_id = session.scalars(
-            select(ControllerSnapshot.id).order_by(ControllerSnapshot.captured_at.desc()).limit(1)
-        ).one_or_none()
+        latest_snapshot_id = session.scalars(current_snapshot_id()).one_or_none()
         if latest_snapshot_id is None:
             return False
         return (
@@ -2188,9 +2192,7 @@ def _compute_slot_topology(
             return None
         return _SlotTopology(dg=topology.dg, array=topology.array, row=topology.row)
     with _session(request) as session:
-        latest_snapshot_id = session.scalar(
-            select(ControllerSnapshot.id).order_by(ControllerSnapshot.captured_at.desc()).limit(1)
-        )
+        latest_snapshot_id = session.scalar(current_snapshot_id())
         if latest_snapshot_id is None:
             return None
         physical_slots = session.scalars(
@@ -2209,7 +2211,12 @@ def _compute_slot_topology(
             .where(PhysicalDriveSnapshot.enclosure_id == enclosure_id)
             .where(PhysicalDriveSnapshot.slot_id == slot_id)
             .where(PhysicalDriveSnapshot.disk_group_id.is_not(None))
-            .order_by(ControllerSnapshot.captured_at.desc(), PhysicalDriveSnapshot.id.desc())
+            .where(ControllerSnapshot.captured_at <= datetime.now(UTC))
+            .order_by(
+                ControllerSnapshot.captured_at.desc(),
+                ControllerSnapshot.id.desc(),
+                PhysicalDriveSnapshot.id.desc(),
+            )
             .limit(1)
         )
         if target_dg is None:
@@ -3910,9 +3917,7 @@ def _any_drive_rebuilding(*, request: Request) -> bool | None:
     let the gate fail open while a rebuild is actually in progress on hardware.
     """
     with _session(request) as session:
-        latest_id = session.scalar(
-            select(ControllerSnapshot.id).order_by(ControllerSnapshot.captured_at.desc()).limit(1)
-        )
+        latest_id = session.scalar(current_snapshot_id())
         if latest_id is None:
             return None
         rebuilding = session.scalar(
@@ -4030,9 +4035,9 @@ def controller_log_feed(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=503, headers=headers)
     with _session(request) as session:
         basis = session.scalar(
-            select(ControllerSnapshot.raw_json["clock_basis"].as_string())
-            .order_by(ControllerSnapshot.captured_at.desc())
-            .limit(1)
+            select(ControllerSnapshot.raw_json["clock_basis"].as_string()).where(
+                ControllerSnapshot.id == current_snapshot_id().scalar_subquery()
+            )
         )
     return JSONResponse(
         [

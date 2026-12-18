@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -226,3 +226,14 @@ def _physical_drive(*, state: str) -> PhysicalDriveSnapshot:
         smart_alert=False,
         sas_address="5000c50000000000",
     )
+
+
+def test_current_metrics_ignore_future_and_break_timestamp_ties_by_id(
+    session_factory: sessionmaker[Session],
+) -> None:
+    _insert(session_factory, _snapshot())
+    _insert(session_factory, _snapshot(vd_state="Dgrd"))
+    future = _snapshot()
+    future.captured_at = datetime.now(UTC) + timedelta(days=1)
+    _insert(session_factory, future)
+    assert _controller_metric("megaraid_controller_health", 2.0) in _scrape_metrics(session_factory)

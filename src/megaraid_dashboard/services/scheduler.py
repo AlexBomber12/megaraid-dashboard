@@ -122,7 +122,7 @@ class CollectorService:
                     except StorcliError as exc:
                         LOGGER.warning("controller_log_read_failed", error=str(exc))
                 with self.session_factory() as session:
-                    previous = get_latest_snapshot(session)
+                    previous = get_latest_snapshot(session, as_of=snapshot.captured_at)
                     # Publish mutable detector state only after this snapshot commits.
                     detector = copy(self.event_detector)
                     roc_key = (
@@ -489,8 +489,13 @@ class CollectorService:
 
     def _monitoring_stale_summary(self, session: Session, failure: Event) -> str | None:
         """Return a summary when collection has failed long enough to call the data stale."""
-        last_success = session.scalar(select(func.max(ControllerSnapshot.captured_at)))
+        last_success = session.scalar(
+            select(func.max(ControllerSnapshot.captured_at)).where(
+                ControllerSnapshot.captured_at <= failure.occurred_at
+            )
+        )
         failures = select(Event.occurred_at).where(
+            Event.occurred_at <= failure.occurred_at,
             Event.category == "system",
             Event.summary.startswith(_COLLECTION_FAILED_PREFIX),
         )
@@ -509,6 +514,7 @@ class CollectorService:
                 Event.category == "system",
                 Event.summary.startswith(_MONITORING_STALE_PREFIX),
                 Event.occurred_at > stale_since,
+                Event.occurred_at <= failure.occurred_at,
             )
             .limit(1)
         )

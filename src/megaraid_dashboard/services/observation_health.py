@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from megaraid_dashboard.config import Settings
+from megaraid_dashboard.db.dao import current_snapshot_id
 from megaraid_dashboard.db.models import ControllerSnapshot, Event
 
 
@@ -16,10 +17,9 @@ def observation_warning(session: Session, *, settings: Settings, now: datetime) 
     if not settings.collector_enabled:
         return None
     captured = session.scalar(
-        select(ControllerSnapshot.captured_at)
-        .where(ControllerSnapshot.captured_at <= now)
-        .order_by(ControllerSnapshot.captured_at.desc(), ControllerSnapshot.id.desc())
-        .limit(1)
+        select(ControllerSnapshot.captured_at).where(
+            ControllerSnapshot.id == current_snapshot_id(as_of=now).scalar_subquery()
+        )
     )
     if captured is None:
         return "No reliable collection yet. RAID state is unknown."
@@ -38,4 +38,11 @@ def observation_warning(session: Session, *, settings: Settings, now: datetime) 
     )
     if failure is not None:
         return f"Collection failed. Showing last known data from {label}."
+    if (
+        session.scalar(
+            select(ControllerSnapshot.id).where(ControllerSnapshot.captured_at > now).limit(1)
+        )
+        is not None
+    ):
+        return f"Future monitoring data ignored. Check the system clock. Last observation: {label}."
     return None

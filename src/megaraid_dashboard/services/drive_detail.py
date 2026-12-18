@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from megaraid_dashboard.config import Settings
+from megaraid_dashboard.db.dao import get_latest_snapshot
 from megaraid_dashboard.db.models import ControllerSnapshot, Event, PhysicalDriveSnapshot
 from megaraid_dashboard.services.drive_health import assess_drive_health
 from megaraid_dashboard.services.drive_history import (
@@ -155,7 +156,7 @@ def load_drive_detail_view_model(
         msg = "range_days must be positive"
         raise ValueError(msg)
 
-    snapshot = _load_latest_snapshot(session)
+    snapshot = get_latest_snapshot(session)
     if snapshot is None:
         msg = "no controller snapshot available"
         raise LookupError(msg)
@@ -223,7 +224,7 @@ def _load_backplane_layout(
         from megaraid_dashboard.config import get_settings
 
         resolved_settings = get_settings()
-    snapshot = _load_latest_snapshot(session)
+    snapshot = get_latest_snapshot(session)
     drives_by_slot = {
         drive.slot_id: drive
         for drive in (() if snapshot is None else snapshot.physical_drives)
@@ -243,19 +244,6 @@ def _load_backplane_layout(
         )
         for slot_id in CONTROLLER_SLOTS_IN_PHYSICAL_ORDER
     ]
-
-
-def _load_latest_snapshot(session: Session) -> ControllerSnapshot | None:
-    return session.scalars(
-        select(ControllerSnapshot)
-        .options(
-            selectinload(ControllerSnapshot.physical_drives),
-            selectinload(ControllerSnapshot.virtual_drives),
-            selectinload(ControllerSnapshot.cachevault),
-        )
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
-    ).one_or_none()
 
 
 def _find_drive(

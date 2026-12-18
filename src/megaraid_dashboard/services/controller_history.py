@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from megaraid_dashboard.config import Settings
+from megaraid_dashboard.db.dao import current_snapshot_id
 from megaraid_dashboard.db.models import ControllerSnapshot
 
 _BucketGranularity = Literal["hour", "day"]
@@ -40,17 +41,21 @@ def load_roc_temperature_series(
     range_hours: int,
     settings: Settings,
 ) -> RocTemperatureSeries:
-    latest_captured_at = _latest_captured_at(session)
-    current_celsius = _current_celsius(session)
-    if latest_captured_at is None:
+    until = _now_utc()
+    latest = session.execute(
+        select(ControllerSnapshot.roc_temperature_celsius).where(
+            ControllerSnapshot.id == current_snapshot_id(as_of=until).scalar_subquery()
+        )
+    ).one_or_none()
+    if latest is None:
         return _series(
             points=[],
             range_hours=range_hours,
-            current_celsius=current_celsius,
+            current_celsius=None,
             settings=settings,
         )
 
-    until = _now_utc()
+    current_celsius = latest[0]
     cutoff = until - timedelta(hours=range_hours)
     if range_hours <= 24:
         points = _load_raw_points(session, cutoff=cutoff, until=until)
@@ -83,25 +88,8 @@ def load_roc_temperature_series(
     )
 
 
-def _latest_captured_at(session: Session) -> datetime | None:
-    captured_at = session.scalar(
-        select(ControllerSnapshot.captured_at)
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
-    )
-    return None if captured_at is None else _require_aware_utc(captured_at)
-
-
 def _now_utc() -> datetime:
     return datetime.now(UTC)
-
-
-def _current_celsius(session: Session) -> int | None:
-    return session.scalar(
-        select(ControllerSnapshot.roc_temperature_celsius)
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
-    )
 
 
 def _load_raw_points(

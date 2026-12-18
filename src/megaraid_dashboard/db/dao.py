@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.orm.util import identity_key
@@ -114,7 +114,19 @@ def insert_snapshot(
     return controller_snapshot
 
 
-def get_latest_snapshot(session: Session) -> ControllerSnapshot | None:
+def current_snapshot_id(*, as_of: datetime | None = None) -> Select[int]:
+    """Exclude future observations after clock rollback. Break ties by insertion order."""
+    return (
+        select(ControllerSnapshot.id)
+        .where(ControllerSnapshot.captured_at <= (as_of or datetime.now(UTC)))
+        .order_by(ControllerSnapshot.captured_at.desc(), ControllerSnapshot.id.desc())
+        .limit(1)
+    )
+
+
+def get_latest_snapshot(
+    session: Session, *, as_of: datetime | None = None
+) -> ControllerSnapshot | None:
     return session.scalars(
         select(ControllerSnapshot)
         .options(
@@ -122,8 +134,7 @@ def get_latest_snapshot(session: Session) -> ControllerSnapshot | None:
             selectinload(ControllerSnapshot.physical_drives),
             selectinload(ControllerSnapshot.cachevault),
         )
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
+        .where(ControllerSnapshot.id == current_snapshot_id(as_of=as_of).scalar_subquery())
     ).one_or_none()
 
 

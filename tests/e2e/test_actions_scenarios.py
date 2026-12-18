@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from sqlalchemy import select
 
 from megaraid_dashboard.db import ControllerSnapshot
-from tests.e2e.conftest import login_and_navigate
+from tests.e2e.conftest import login_and_navigate, next_observation_time
 from tests.safety.harness import prepare
 from tests.safety.scenarios import ACTIONS
 
@@ -209,11 +209,12 @@ def test_success_waits_for_fresh_observation_and_prevents_duplicate_command(
     expect(start).to_be_disabled()
     # A page refresh with the same saved sample must retain pending state.
     page.get_by_role("button", name="Refresh now", exact=True).click()
+    expect(page.locator("[data-live-status]")).to_have_attribute("data-state", "live")
     expect(row.locator("[data-controller-action-status]")).to_contain_text("Command accepted")
     expect(start).to_be_disabled()
     with app.state.session_factory() as session, session.begin():
         snapshot = session.scalar(select(ControllerSnapshot))
-        snapshot.captured_at = datetime.now(UTC) + timedelta(seconds=1)
+        snapshot.captured_at = next_observation_time(snapshot.captured_at)
         snapshot.raw_json = {
             **snapshot.raw_json,
             "patrol_read": {"mode": "manual", "state": "active"},

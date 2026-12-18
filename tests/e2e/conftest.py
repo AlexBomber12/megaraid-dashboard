@@ -28,6 +28,7 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -395,8 +396,6 @@ def snapshot_with_drives(fresh_db: str) -> str:
     database, bypassing the storcli collector path while still exercising the
     route handlers end to end via the live server.
     """
-    from datetime import UTC, datetime, timedelta
-
     from megaraid_dashboard.db import (
         CacheVaultSnapshot,
         ControllerSnapshot,
@@ -510,6 +509,18 @@ def snapshot_with_drives(fresh_db: str) -> str:
     finally:
         engine.dispose()
     return fresh_db
+
+
+def next_observation_time(previous: datetime) -> datetime:
+    """HTML and the HTTP Date header distinguish whole seconds on the server."""
+    now = datetime.now(UTC)
+    assert previous <= now, "the baseline must already be observable"
+    boundary = previous.replace(microsecond=0) + timedelta(seconds=1)
+    if boundary > now:
+        time.sleep((boundary - now).total_seconds())
+    captured = datetime.now(UTC)
+    assert captured >= boundary
+    return captured
 
 
 def wait_for_live_update(page: Page, timeout: int = 35_000) -> None:
