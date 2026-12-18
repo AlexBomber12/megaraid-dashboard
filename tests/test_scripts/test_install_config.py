@@ -42,6 +42,8 @@ def test_phase_config_non_interactive_writes_complete_env_file(tmp_path: Path) -
         "ALERT_TO": "ops@example.test",
         "STORCLI_PATH": "/usr/local/sbin/storcli64",
         "STORCLI_USE_SUDO": "true",
+        "CONTROLLER_READ_ONLY": "true",
+        "CONTROLLER_ACTION_CAPABILITY": "none",
         "LOG_LEVEL": "info",
         "METRICS_INTERVAL_SECONDS": "300",
         "DATABASE_URL": f"sqlite:///{tmp_path}/data/megaraid.db",

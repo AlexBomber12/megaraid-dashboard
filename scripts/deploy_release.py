@@ -219,13 +219,21 @@ class Bundle:
 
 
 def validate_payload(files: Mapping[str, bytes], application_wheel: str) -> None:
+    # Presence only. pip checks platform compatibility and metadata offline.
+    available = set()
+    for wheel_path in files:
+        if wheel_path.startswith("wheels/"):
+            parts = Path(wheel_path).name.split("-")
+            if len(parts) >= 5:
+                available.add((re.sub(r"[-_.]+", "-", parts[0].lower()), parts[1].lower()))
     for line in files["runtime-lock.txt"].decode().splitlines():
-        if (
-            line.strip()
-            and not line.startswith("#")
-            and not re.fullmatch(r"[A-Za-z0-9_.-]+==[A-Za-z0-9_.+!-]+", line)
-        ):
+        if not line.strip() or line.startswith("#"):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+==[A-Za-z0-9_.+!-]+", line):
             raise DeployError("Runtime lock must contain pinned versions, without URLs or options")
+        name, version = line.lower().split("==")
+        if (re.sub(r"[-_.]+", "-", name), version) not in available:
+            raise DeployError(f"Missing locked wheel: {line}")
     expected = {}
     seen = set()
     with tarfile.open(fileobj=io.BytesIO(files["source.tar"])) as archive:

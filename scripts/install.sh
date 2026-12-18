@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MegaRAID Dashboard installer.
-# Usage: sudo bash scripts/install.sh [--non-interactive] [--force-reconfigure]
+# Usage: sudo bash scripts/install.sh --read-only-sudo [--non-interactive] [--force-reconfigure]
 set -euo pipefail
 
 INSTALL_USER="${INSTALL_USER:-raid-monitor}"
@@ -12,6 +12,7 @@ STORCLI_PATH="${STORCLI_PATH:-/usr/local/sbin/storcli64}"
 OS_RELEASE_FILE="${OS_RELEASE_FILE:-/etc/os-release}"
 APP_PORT="${APP_PORT:-8090}"
 SUDOERS_FILE="${SUDOERS_FILE:-/etc/sudoers.d/megaraid-dashboard}"
+READ_ONLY_SUDO=false
 NON_INTERACTIVE="false"
 FORCE_RECONFIG="false"
 MISSING_CONFIG_VARS=()
@@ -63,6 +64,7 @@ source_repo_root() {
 parse_args() {
   for arg in "$@"; do
     case "${arg}" in
+      --read-only-sudo) READ_ONLY_SUDO=true ;;
       --non-interactive) NON_INTERACTIVE="true" ;;
       --force-reconfigure) FORCE_RECONFIG="true" ;;
       *) log_fail "unknown argument: ${arg}" ;;
@@ -368,6 +370,8 @@ ALERT_FROM
 ALERT_TO
 STORCLI_PATH
 STORCLI_USE_SUDO
+CONTROLLER_READ_ONLY
+CONTROLLER_ACTION_CAPABILITY
 LOG_LEVEL
 METRICS_INTERVAL_SECONDS
 DATABASE_URL
@@ -461,6 +465,8 @@ ALERT_FROM=${ALERT_FROM}
 ALERT_TO=${ALERT_TO}
 STORCLI_PATH=${STORCLI_PATH}
 STORCLI_USE_SUDO=true
+CONTROLLER_READ_ONLY=true
+CONTROLLER_ACTION_CAPABILITY=none
 LOG_LEVEL=${LOG_LEVEL}
 METRICS_INTERVAL_SECONDS=${METRICS_INTERVAL_SECONDS}
 DATABASE_URL=sqlite:///${DATA_DIR}/megaraid.db
@@ -481,6 +487,8 @@ phase_sudoers() {
   sudoers_dir="$(dirname "${SUDOERS_FILE}")"
   sudoers_tmp="${SUDOERS_FILE}.tmp"
 
+  [[ "${INSTALL_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || log_fail "unsafe sudoers username"
+  [[ "${STORCLI_PATH}" =~ ^/[a-zA-Z0-9_./-]+$ ]] || log_fail "unsafe sudoers path"
   validate_storcli_sudo_target
 
   install -d -m 0755 "${sudoers_dir}"
@@ -492,17 +500,9 @@ Cmnd_Alias MEGARAID_DASHBOARD_STORCLI = ${STORCLI_PATH} /c0 show all J, \
   ${STORCLI_PATH} /c0/cv show all J, \
   ${STORCLI_PATH} /c0/bbu show all J, \
   ${STORCLI_PATH} /c0 show patrolread J, \
-  ${STORCLI_PATH} /c0 start patrolread J, \
-  ${STORCLI_PATH} /c0 stop patrolread J, \
-  ${STORCLI_PATH} /c0 set patrolread=on mode=auto J, \
-  ${STORCLI_PATH} /c0 set patrolread=on mode=manual J, \
-  ${STORCLI_PATH} /c0 set patrolread=off J, \
   ${STORCLI_PATH} /c0 show cc J, \
   ${STORCLI_PATH} /c0/vall show cc J, \
-  ${STORCLI_PATH} ^/c0/v([0-9]+|all) start cc J$, \
-  ${STORCLI_PATH} /c0/vall stop cc J, \
-  ${STORCLI_PATH} /c0 set cc=conc J, \
-  ${STORCLI_PATH} /c0 set cc=seq J
+  ${STORCLI_PATH} /c0/fall show all J
 ${INSTALL_USER} ALL=(root) NOPASSWD: MEGARAID_DASHBOARD_STORCLI
 EOF
   chmod 0440 "${sudoers_tmp}"
@@ -519,6 +519,7 @@ phase_systemd() {
   log_info "Phase 9: systemd unit"
 
   local repo_root unit_template unit_tmp
+  [[ "${READ_ONLY_SUDO}" == true ]] || log_fail "missing --read-only-sudo"
   repo_root="$(source_repo_root)"
   unit_template="${repo_root}/deploy/megaraid-dashboard.service"
   unit_tmp="$(mktemp /tmp/megaraid-dashboard.service.XXXXXXXX)"
@@ -532,6 +533,7 @@ phase_systemd() {
     "${INSTALL_PREFIX}/scripts/uninstall.sh"
 
   if ! sed \
+    -e 's/^NoNewPrivileges=true$/NoNewPrivileges=false/' \
     -e "s|User=raid-monitor|User=$(sed_replacement_escape "${INSTALL_USER}")|" \
     -e "s|Group=raid-monitor|Group=$(sed_replacement_escape "${INSTALL_USER}")|" \
     -e "s|/opt/megaraid-dashboard|$(sed_replacement_escape "${INSTALL_PREFIX}")|g" \
@@ -566,10 +568,32 @@ phase_journald() {
   systemctl restart "systemd-journald@megaraid-dashboard.service" 2>/dev/null || true
 }
 
+snapshot_probe() {
+  sudo -u "${INSTALL_USER}" /usr/bin/python3 -I - "$@" <<'PY'
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+try:
+    with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+        if len(sys.argv) == 2:
+            print(db.execute("SELECT coalesce(max(id), 0) FROM controller_snapshots").fetchone()[0])
+            sys.exit(0)
+        row = db.execute(
+            "SELECT 1 FROM controller_snapshots WHERE id > ? AND captured_at >= ? "
+            "AND julianday(captured_at) <= julianday('now') LIMIT 1", (int(sys.argv[2]), sys.argv[3])
+        ).fetchone()
+except sqlite3.Error:
+    sys.exit(1)
+sys.exit(0 if row else 1)
+PY
+}
+
 phase_finalize() {
   log_info "Phase 11: start + smoke"
 
-  local db_path="${DATA_DIR}/megaraid.db"
+  local db_path="${DATA_DIR}/megaraid.db" prior_id=0
   if [[ -e "${db_path}" || -L "${db_path}" ]]; then
     if [[ -L "${db_path}" ]]; then
       log_fail "refusing to harden ${db_path}: it is a symlink"
@@ -582,9 +606,17 @@ phase_finalize() {
     fi
     chmod 0600 "${db_path}"
     chown "${INSTALL_USER}:${INSTALL_USER}" "${db_path}"
+    prior_id="$(snapshot_probe "${db_path}")" || log_fail "unable to read existing snapshot baseline"
+    [[ "${prior_id}" =~ ^[0-9]+$ ]] || log_fail "invalid snapshot baseline"
   fi
 
+  local interval collection_since attempts
+  interval="$(env_file_value METRICS_INTERVAL_SECONDS)"
+  interval="${interval:-300}"
+  [[ "${interval}" =~ ^[1-9][0-9]{0,8}$ ]] || log_fail "invalid collector interval"
+  attempts=$(( (interval + 154) / 5 ))
   systemctl restart megaraid-dashboard.service
+  collection_since="$(date -u '+%Y-%m-%d %H:%M:%S.%6N')"
 
   for ((attempt = 1; attempt <= 30; attempt++)); do
     if systemctl is-active --quiet megaraid-dashboard.service; then
@@ -622,6 +654,17 @@ phase_finalize() {
     log_fail "healthz did not respond"
   fi
 
+  log_info "waiting for a new committed controller snapshot"
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    if snapshot_probe "${db_path}" "${prior_id}" "${collection_since}"; then
+      break
+    fi
+    sleep 5
+  done
+  (( attempt <= attempts )) || log_fail "no new controller snapshot after restart; check collector, sudoers and interval"
+  systemctl is-active --quiet megaraid-dashboard.service || log_fail "service stopped during collection"
+
+
   cat <<SUMMARY
 
 ==============================
@@ -643,6 +686,7 @@ SUMMARY
 
 main() {
   parse_args "$@"
+  [[ "${READ_ONLY_SUDO}" == true ]] || log_fail "review INSTALL.md and explicitly select --read-only-sudo (requires NoNewPrivileges=false)"
   require_root
   phase_preflight
   phase_user
