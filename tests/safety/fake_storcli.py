@@ -96,6 +96,8 @@ def main() -> None:
         if args[1] in {"start", "stop"} and args[2] in {"patrolread", "cc"}:
             config["operation_state"] = "Active" if args[1] == "start" else "Stopped"
         (root / "state.json").write_text(json.dumps(config))
+    if fault == "nested-failure":
+        controller["Command Status"]["Detailed Status"] = [{"Ctrl": 0, "Status": "Failure"}]
     if fault == "wrong-controller":
         controller["Command Status"]["Controller"] = 1
     controller["Response Data"] = data

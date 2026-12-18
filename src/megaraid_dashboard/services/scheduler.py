@@ -120,7 +120,7 @@ class CollectorService:
                             serial=snapshot.controller.serial_number,
                         )
                     except StorcliError as exc:
-                        LOGGER.warning("controller_log_read_failed", error=str(exc))
+                        LOGGER.warning("controller_log_read_failed", error_type=type(exc).__name__)
                 with self.session_factory() as session:
                     previous = get_latest_snapshot(session)
                     # Publish mutable detector state only after this snapshot commits.
@@ -203,7 +203,7 @@ class CollectorService:
                         virtual_drive_count=len(snapshot.virtual_drives),
                     )
         except Exception as exc:
-            await self._record_collection_failure(exc)
+            await self._record_collection_failure(exc, persistence=True)
             return False
         return True
 
@@ -223,8 +223,8 @@ class CollectorService:
                 raw_pruned_count=raw_pruned_count,
                 hourly_pruned_count=hourly_pruned_count,
             )
-        except Exception:
-            LOGGER.exception("retention_run_failed")
+        except Exception as exc:
+            LOGGER.error("retention_run_failed", error_type=type(exc).__name__)
 
     def _run_retention_transaction(self) -> tuple[int, int, int, int]:
         with self.session_factory() as session:
@@ -375,9 +375,11 @@ class CollectorService:
                             database_lock=self._write_lock,
                             clock=self.clock,
                         )
-                    except Exception:
+                    except Exception as exc:
                         _record_telegram_health(False)
-                        LOGGER.exception("telegram_notifier_cycle_failed")
+                        LOGGER.error(
+                            "telegram_notifier_cycle_failed", error_type=type(exc).__name__
+                        )
             # The process lock still serializes mail workers. SMTP commits each
             # DB phase before network I/O and uses its own worker-thread session.
             await asyncio.to_thread(self._run_smtp_cycle)
@@ -394,9 +396,9 @@ class CollectorService:
                     settings=self.settings,
                     now=self.clock(),
                 )
-            except Exception:
+            except Exception as exc:
                 _record_notifier_health(False)
-                LOGGER.exception("notifier_cycle_failed")
+                LOGGER.error("notifier_cycle_failed", error_type=type(exc).__name__)
 
     async def _run_tracked_job(self, job: Callable[[], Awaitable[None]]) -> None:
         task = asyncio.current_task()
@@ -417,7 +419,16 @@ class CollectorService:
         while self._active_jobs:
             await self._active_jobs_idle.wait()
 
-    async def _record_collection_failure(self, exc: BaseException) -> None:
+    async def _record_collection_failure(
+        self, exc: BaseException, *, persistence: bool = False
+    ) -> None:
+        # Never pass exception text or traceback locals (settings, SQL parameters,
+        # controller output) to renderers or to the persistent event stream.
+        reason = (
+            "database write failed during snapshot processing"
+            if persistence
+            else "controller collection failed"
+        )
         try:
             async with self._write_lock:
                 with self.session_factory() as session:
@@ -429,7 +440,7 @@ class CollectorService:
                         category="system",
                         subject="Controller",
                         outcome="problem",
-                        summary=f"{_COLLECTION_FAILED_PREFIX} {type(exc).__name__}: {exc}",
+                        summary=f"{_COLLECTION_FAILED_PREFIX} {type(exc).__name__}: {reason}",
                     )
                     stale_summary = self._monitoring_stale_summary(session, failure)
                     if stale_summary is not None:
@@ -443,14 +454,19 @@ class CollectorService:
                             after={"monitoring_outage": True},
                         )
                     session.commit()
-        except Exception:
-            LOGGER.exception("collection_failure_event_record_failed")
+        except Exception as record_error:
+            LOGGER.error(
+                "collection_failure_event_record_failed",
+                error_type=type(exc).__name__,
+                record_error_type=type(record_error).__name__,
+                reason=reason,
+            )
             return
 
-        LOGGER.exception(
+        LOGGER.error(
             "collection_failed",
             error_type=type(exc).__name__,
-            error=str(exc),
+            reason=reason,
         )
 
     def _load_temperature_states(

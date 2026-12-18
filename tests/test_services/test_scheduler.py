@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from structlog.testing import capture_logs
 
 from megaraid_dashboard.config import Settings
 from megaraid_dashboard.db import (
@@ -191,7 +192,7 @@ async def test_run_once_records_persistence_failure(
 
     def failing_insert_snapshot(*args: Any, **kwargs: Any) -> None:
         del args, kwargs
-        raise RuntimeError("database write failed")
+        raise RuntimeError("database write failed PRIVATE-RAW-PAYLOAD")
 
     monkeypatch.setattr(
         "megaraid_dashboard.services.scheduler.collect_storcli_snapshot",
@@ -203,7 +204,15 @@ async def test_run_once_records_persistence_failure(
     )
     service = _service(service_session_factory)
 
-    await service.run_once()
+    with capture_logs() as logs:
+        assert not await service.run_once()
+    assert "PRIVATE-RAW-PAYLOAD" not in repr(logs)
+    assert any(
+        log["event"] == "collection_failed"
+        and log.get("error_type") == "RuntimeError"
+        and not log.get("exc_info")
+        for log in logs
+    )
 
     with service_session_factory() as session:
         assert session.scalar(select(func.count()).select_from(ControllerSnapshot)) == 0
@@ -212,6 +221,7 @@ async def test_run_once_records_persistence_failure(
     assert len(events) == 1
     assert events[0].severity == "warning"
     assert events[0].category == "system"
+    assert "PRIVATE-RAW-PAYLOAD" not in events[0].summary
     assert events[0].summary.startswith("Collection failed: RuntimeError: database write failed")
 
 
