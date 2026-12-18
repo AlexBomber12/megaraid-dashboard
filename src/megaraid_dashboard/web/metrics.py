@@ -11,7 +11,6 @@ from prometheus_client import (
     generate_latest,
 )
 from prometheus_client.core import GaugeMetricFamily
-from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -67,12 +66,10 @@ class MegaraidCollector:
         self._cache: tuple[int | None, list[GaugeMetricFamily]] = (None, [])
 
     def collect(self) -> Iterable[GaugeMetricFamily]:
+        from megaraid_dashboard.db.dao import current_snapshot_id
+
         with self._session_factory() as session:
-            latest_id = session.execute(
-                select(ControllerSnapshot.id)
-                .order_by(ControllerSnapshot.captured_at.desc())
-                .limit(1)
-            ).scalar_one_or_none()
+            latest_id = session.scalar(current_snapshot_id())
         if latest_id is not None and latest_id == self._cache[0]:
             yield from self._cache[1]
             return

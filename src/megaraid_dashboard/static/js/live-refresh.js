@@ -141,6 +141,12 @@
         handleIdentityChange(freshIdentity);
         return;
       }
+      // Validate every opted-in region before mutating any part of the current page.
+      if (!doc.querySelector("[data-live-end]") ||
+          live.some(node => !doc.getElementById(node.id)?.hasAttribute("data-live-region"))) {
+        setStatus("stale", "Incomplete update · retrying");
+        return;
+      }
       // The user may have opened a dialog, a wizard step or an input while we waited.
       const lateReason = pauseReason();
       if (lateReason) {

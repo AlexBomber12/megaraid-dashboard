@@ -12,7 +12,7 @@ from typing import Any, Literal, Protocol
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from megaraid_dashboard.config import Settings, get_settings
 from megaraid_dashboard.db.dao import (
@@ -197,7 +197,7 @@ def load_main_page_view_model(
     app_version: str,
 ) -> MainPageViewModel:
     now = datetime.now(UTC)
-    snapshot = _get_latest_overview_snapshot(session)
+    snapshot = get_latest_snapshot(session, as_of=now)
     return MainPageViewModel(
         controller=_load_controller_summary(session, settings=settings, snapshot=snapshot, now=now),
         drive_grid=_load_drive_grid(settings=settings, snapshot=snapshot),
@@ -628,19 +628,6 @@ def load_drive_list_view_model(
         empty_body="The collector has not yet completed its first run.",
         empty_next_run="",
     )
-
-
-def _get_latest_overview_snapshot(session: Session) -> ControllerSnapshot | None:
-    return session.scalars(
-        select(ControllerSnapshot)
-        .options(
-            selectinload(ControllerSnapshot.physical_drives),
-            selectinload(ControllerSnapshot.virtual_drives),
-            selectinload(ControllerSnapshot.cachevault),
-        )
-        .order_by(ControllerSnapshot.captured_at.desc())
-        .limit(1)
-    ).one_or_none()
 
 
 def _load_recent_activity(
