@@ -237,3 +237,30 @@ def test_read_only_capability_refuses_before_any_probe(
 
 
 pytestmark = pytest.mark.usefixtures("legacy_controller_handlers")
+
+
+@pytest.mark.parametrize("action", ["start", "stop"])
+def test_failed_audit_keeps_previous_window(
+    monkeypatch: pytest.MonkeyPatch,
+    csrf_headers: Callable[[TestClient], dict[str, str]],
+    action: str,
+) -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise SQLAlchemyError("private diagnostic")
+
+    with TestClient(create_app(), headers=TEST_AUTH_HEADER) as client:
+        headers = _csrf_request_headers(client, csrf_headers)
+        body = {"duration_minutes": 30, "reason": "test rollback"}
+        if action == "stop":
+            assert client.post("/maintenance/start", headers=headers, json=body).status_code == 200
+        before = client.get("/maintenance").json()
+        monkeypatch.setattr("megaraid_dashboard.web.routes.record_operator_action", fail)
+        response = client.post(f"/maintenance/{action}", headers=headers, json=body)
+        assert response.status_code == 500
+        assert "Refresh before retrying" in response.json()["error"]
+        assert "private diagnostic" not in response.text
+        after = client.get("/maintenance").json()
+        assert after["active"] == before["active"]
+        assert after["expires_at"] == before["expires_at"]

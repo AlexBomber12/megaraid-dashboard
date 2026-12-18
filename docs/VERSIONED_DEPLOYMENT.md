@@ -5,7 +5,7 @@ profile, account `megaraid`. It replaces per-release executable helpers for futu
 compatible app updates. [Fresh installation](../INSTALL.md), schema migrations,
 account/security-policy changes, firmware and StorCLI upgrades are separate procedures.
 
-The installed application is [#155 / 8da1a93](CURRENT_STATE.md). Its managed rollout
+The last installation recorded on 2026-11-08 was [#155 / 8da1a93](CURRENT_STATE.md). Its managed rollout
 finished verified on 2026-11-08 at 14:04:55 UTC with preserved settings/policy and normal collection.
 The earlier #141 installation was adopted on 2026-11-01 without restart. Tool
 installation, adoption, managed activation and a real rollback remain distinct evidence;

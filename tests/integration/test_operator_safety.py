@@ -358,14 +358,9 @@ def test_maintenance_audit_failure_rolls_back_state(
         raise SQLAlchemyError("injected audit failure")
 
     monkeypatch.setattr("megaraid_dashboard.web.routes.record_operator_action", fail)
-    # Uvicorn closes the connection after this deliberately unhandled exception.
-    # Request close explicitly so the subsequent state GET opens a fresh connection.
-    response = client.post(
-        path,
-        json={"duration_minutes": 15, "reason": "isolated test"},
-        headers={"Connection": "close"},
-    )
+    response = client.post(path, json={"duration_minutes": 15, "reason": "isolated test"})
     assert response.status_code == 500
+    assert "Refresh before retrying" in response.json()["error"]
     after = client.get("/maintenance").json()
     assert after["active"] == state["active"]
     assert after["expires_at"] == state["expires_at"]

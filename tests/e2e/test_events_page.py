@@ -144,7 +144,7 @@ def test_operator_actions_preserve_filters_records_pagination_and_polling(
     )
     count_before = int(counted_chip.locator(".filter-chip__count").inner_text())
     _add_events(snapshot_with_drives, start=57, count=1)
-    # Exercise the actual HTMX every-30s poll without a wall-clock sleep.
+    # Exercise the 30-second events feed poll without a wall-clock sleep.
     with page.expect_response(lambda r: "/partials/events?" in r.url and "since=" in r.url) as poll:
         page.clock.fast_forward(30_000)
     # The poll also replaces the filters: counts stay current and the preset stays pressed.
@@ -245,6 +245,7 @@ def test_one_feed_loads_one_batch_per_click_and_keeps_history(
         page.clock.fast_forward(30_000)
     expect(page.get_by_text("Controller log unavailable. Retrying.")).to_be_visible()
     expect(items).to_have_count(150)
+    expect(older).to_be_enabled()
     read.side_effect = None
     records.insert(0, records[0].model_copy(update={"sequence": "121"}))
     _add_events(snapshot_with_drives, start=62, count=1)
@@ -543,6 +544,9 @@ def test_controller_sequence_reuse_keeps_dashboard(
         records.clear()
         page.clock.fast_forward(30_000)
         expect(row).to_have_count(0)
+        # Firmware can clear its rows while the dashboard request is still in flight.
+        # Let both finish before advancing the next interval, or the busy feed skips it.
+        expect(page.locator("#events-load-more")).to_be_enabled()
     records[:] = [old.model_copy(update={"description": "New firmware incident", "event_class": 2})]
     page.clock.fast_forward(30_000)
     expect(row).to_contain_text("New firmware incident")
