@@ -352,6 +352,11 @@ async def test_confirmed_cachevault_loss_is_distinct_from_unknown_probe(pipeline
         "duplicate",
         "missing_serial",
         "bad_count",
+        "wrong_total",
+        "swapped_rows",
+        "wrong_key",
+        "conflicting_detail",
+        "invalid_summary",
         "unknown_status",
         "wrong_controller",
         "cv_disagree",
@@ -407,6 +412,27 @@ async def test_incomplete_inventory_is_uncertainty_never_hardware_failure(
         pipeline.response("/c0/eall/sall")["Drive /c0/e252/s0 - Detailed Information"][
             "Drive /c0/e252/s0 Device attributes"
         ]["SN"] = " "
+    elif damage == "wrong_total":
+        controller["Physical Drives"] = 9
+    elif damage == "swapped_rows":
+        data = pipeline.response("/c0/eall/sall")
+        a, b = "Drive /c0/e252/s0", "Drive /c0/e252/s1"
+        data[a], data[b] = data[b], data[a]
+    elif damage == "invalid_summary":
+        data = pipeline.response("/c0/eall/sall")
+        key = "Drive /c0/e252/s0"
+        data[key] = ["invalid"]
+        data[key + " - Detailed Information"][key + " State"]["DID"] = 14
+    elif damage == "conflicting_detail":
+        data = pipeline.response("/c0/eall/sall")
+        key = "Drive /c0/e252/s0"
+        data[key][0]["EID:Slt"] = "252:1"
+        data[key + " - Detailed Information"][key + " State"]["EID:Slt"] = "252:0"
+    elif damage == "wrong_key":
+        command = "/c0/eall/sall"
+        pipeline.payloads[command] = json.loads(
+            json.dumps(pipeline.payloads[command]).replace("/e252/s0", "/e252/s99")
+        )
     elif damage == "bad_count":
         controller["Physical Drives"] = "8"
     elif damage in {"unknown_status", "wrong_controller"}:
@@ -569,3 +595,25 @@ async def test_zero_counts_prove_empty_inventory_when_empty_tables_are_omitted(
     assert await pipeline.poll()
     assert len(pipeline.events("pd_state")) == 8
     assert len(pipeline.events("vd_state")) == 1
+
+
+async def test_unknown_smart_preserves_pending_incident(pipeline: Pipeline) -> None:
+    assert await pipeline.poll()
+    key = "Drive /c0/e252/s0"
+    state = pipeline.response("/c0/eall/sall")[key + " - Detailed Information"][key + " State"]
+    flag = "S.M.A.R.T alert flagged by drive"
+    state[flag] = "Yes"
+    assert await pipeline.poll()
+    assert await pipeline.poll()
+    assert len(pipeline.events("smart_alert")) == 1
+    last = get_latest_snapshot(pipeline.session).id
+    state[flag] = "unknown"
+    assert not await pipeline.poll()
+    assert get_latest_snapshot(pipeline.session).id == last
+    assert len(pipeline.events("system", "warning")) == 1
+    result = await pipeline.deliver()
+    assert result.sent == 0 and result.deferred == 1
+    state[flag] = "Yes"
+    assert await pipeline.poll()
+    assert (await pipeline.deliver()).sent == 1
+    assert len(pipeline.events("smart_alert")) == 1

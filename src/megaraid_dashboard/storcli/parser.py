@@ -116,7 +116,7 @@ def parse_physical_drives(payload: dict[str, Any]) -> list[PhysicalDrive]:
     try:
         response = _response_data(controller)
         physical_drives = [
-            _parse_physical_drive(response, drive_key, drive_rows[0])
+            _parse_physical_drive(response, drive_key, _mapping(drive_rows[0]))
             for drive_key, drive_rows in _drive_rows(response)
         ]
         return sorted(
@@ -444,6 +444,11 @@ def _parse_physical_drive(
 ) -> PhysicalDrive:
     detail = _mapping(response[f"{drive_key} - Detailed Information"])
     state = _mapping(detail[f"{drive_key} State"])
+    if any(
+        field in state and state[field] != summary.get(field)
+        for field in ("EID:Slt", "DID", "State")
+    ):
+        raise StorcliParseError("physical drive summary and detail disagree")
     attributes = _mapping(detail[f"{drive_key} Device attributes"])
     policies = _mapping(detail[f"{drive_key} Policies/Settings"])
     port_information = policies["Port Information"]
@@ -459,7 +464,10 @@ def _parse_physical_drive(
         "Firmware Revision": attributes["Firmware Revision"],
         "SAS address": _mapping(port_information[0])["SAS address"],
     }
-    return PhysicalDrive.model_validate(data)
+    drive = PhysicalDrive.model_validate(data)
+    if drive_key != f"Drive /c0/e{drive.enclosure_id}/s{drive.slot_id}":
+        raise StorcliParseError("physical drive path and slot disagree")
+    return drive
 
 
 def _drive_rows(response: Mapping[str, Any]) -> list[tuple[str, list[Any]]]:

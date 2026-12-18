@@ -505,3 +505,14 @@ def test_cache_vault_parse_replacement_required_wrapper() -> None:
 
 def test_cache_vault_parse_next_learn_cycle_wrapper() -> None:
     assert CacheVault.parse_next_learn_cycle("N/A") is None
+
+
+@pytest.mark.parametrize(("flag", "expected"), [(0, False), (True, True), (" NO ", False)])
+def test_explicit_smart_flags(flag: object, expected: bool) -> None:
+    assert PhysicalDrive.parse_smart_alert(flag) is expected
+
+
+@pytest.mark.parametrize("flag", [None, 2, 0.0, "", "N/A"])
+def test_unconfirmed_smart_flags(flag: object) -> None:
+    with pytest.raises(ValueError, match="SMART"):
+        PhysicalDrive.parse_smart_alert(flag)
