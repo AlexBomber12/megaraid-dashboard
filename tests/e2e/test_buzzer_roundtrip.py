@@ -3,7 +3,6 @@
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +14,7 @@ from megaraid_dashboard.db import ControllerSnapshot, Event
 from megaraid_dashboard.db.dao import insert_snapshot
 from megaraid_dashboard.services.collector import collect_storcli_snapshot
 from megaraid_dashboard.storcli import run_storcli
-from tests.e2e.conftest import login_and_navigate
+from tests.e2e.conftest import login_and_navigate, next_observation_time
 from tests.safety.harness import FakeStorcli, prepare
 from tests.safety.scenarios import ACTIONS
 
@@ -52,10 +51,7 @@ def _collect(app: Any, fake: FakeStorcli, monkeypatch: pytest.MonkeyPatch) -> st
         previous = session.scalar(
             select(ControllerSnapshot).order_by(ControllerSnapshot.id.desc()).limit(1)
         )
-        # Simulate separate collector polls without waiting on real wall-clock cadence.
-        snapshot.captured_at = max(
-            datetime.now(UTC), previous.captured_at.replace(tzinfo=UTC) + timedelta(seconds=1)
-        )
+        snapshot.captured_at = next_observation_time(previous.captured_at)
         saved = insert_snapshot(session, snapshot, raw_payload=raw)
         assert saved.alarm_state == snapshot.controller.alarm_state
     return snapshot.controller.alarm_state
