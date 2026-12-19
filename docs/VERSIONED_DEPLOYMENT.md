@@ -5,17 +5,13 @@ profile, account `megaraid`. It replaces per-release executable helpers for futu
 compatible app updates. [Fresh installation](../INSTALL.md), schema migrations,
 account/security-policy changes, firmware and StorCLI upgrades are separate procedures.
 
-The last installation recorded on 2026-11-08 was [#155 / 8da1a93](CURRENT_STATE.md). Its managed rollout
-finished verified on 2026-11-08 at 14:04:55 UTC with preserved settings/policy and normal collection.
-The earlier #141 installation was adopted on 2026-11-01 without restart. Tool
-installation, adoption, managed activation and a real rollback remain distinct evidence;
-no production rollback drill has been performed. #152 service verification was
-followed by UI findings; #153 passed actual chart range swaps and automatic/manual
-Drive Observed checks. A verified receipt does not replace affected-view acceptance.
-#155 also passed Events filter polling, drawn charts and automatic/manual saved-sample
-refresh; [the dated acceptance](RELEASE_155_ACCEPTANCE.md) distinguishes production
-reads from isolated arrival/close-threshold cases.
-The owner requested a maintenance handoff, not an automatic update/monitoring service.
+[SERVER #178](RELEASE_178_ACCEPTANCE.md) was verified on 2026-12-19. Its
+transition from #170 used a separate pinned kit. Both used 0010, but the
+standard worker rejects changes to `migrations/env.py` even with identical
+revision files. Preserve this guard. For that release use the matching private
+recovery procedure and [receipt checks](CURRENT_STATE.md#recovery-after-ssh-disconnect-or-repeated-activation).
+Production rollback remains untested. A verified receipt does not establish UI
+acceptance. The procedure below is for future compatible changes only.
 
 ## Commands and trust boundary
 
@@ -65,7 +61,7 @@ Example preparation, with operator-selected directories and the actual approved 
 
 ```bash
 candidate_sha="$(git rev-parse HEAD)"
-baseline_sha='8da1a9369342212767c49af190e2e513aae988d7'
+baseline_sha='0b1cb351b82de0332364c62f0e4eaa2754f7a40e'
 build_dir="$(mktemp -d)"
 mkdir "$build_dir/source" "$build_dir/wheels"
 git archive --format=tar --output="$build_dir/source.tar" "$candidate_sha"
