@@ -171,6 +171,11 @@ external attestation; use the original reviewed recovery record if that becomes 
 
 ## Preservation and rollback
 
+> The generic rollback command below applies only to releases managed by this
+> standard tool. For the December #178 release consult the
+> [dedicated recovery record](RELEASE_178_ACCEPTANCE.md#recovery-evidence-and-limits)
+> and the protected kit for that deployment.
+
 The existing legacy configuration directory is service-owned. The tool preserves its
 observed ownership/modes, rejects symlinks/hardlinks/races and compares its identity/hash;
 it never "repairs" its permissions to fit a root-only template. Root-controlled policy,

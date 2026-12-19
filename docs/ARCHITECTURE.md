@@ -243,7 +243,12 @@ backs long-range drive history after hourly data ages out.
 `events`
 : Operator-visible event stream. Key columns include occurrence time, severity, category,
 subject, summary, before/after JSON, operator username for operator-action events, and
-`notified_at` for email delivery state.
+`notified_at` for email delivery state. Revision `0010_event_outcome` adds nullable
+`outcome` (problem, resolved or change). Preserve NULL in historical records.
+
+`event_deliveries`
+: One row per event and channel, with status, attempts and retry timing. The foreign key
+points to `events.id`. Preserve these rows alongside events during recovery.
 
 `audit_logs`
 : Detailed records for storcli write operations. Key columns include actor, action, target,
@@ -254,7 +259,7 @@ command argv, exit code, stdout/stderr tails, duration, and success flag.
 `events.notified_at`. Suppression and Telegram delivery use `event_deliveries`.
 
 `system_state`
-: Small key-value table for application state such as maintenance mode, expiry, and actor.
+: Small key-value table for application state including maintenance mode and the firmware log cursor.
 
 Relationships are deliberately simple. Controller snapshots own virtual drive, physical drive,
 and CacheVault snapshot rows. Events, audit logs, temperature states, retention buckets, and
