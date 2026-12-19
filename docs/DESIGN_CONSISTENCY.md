@@ -79,7 +79,7 @@ Passing these tests does not claim physical LED or buzzer verification beyond ow
 
 ### Accepted deployment — 2026-11-08
 
-Current #155 / `8da1a93` includes the #151-153 fixes and #154 noise pass. #152's
+Historical #155 / `8da1a93` includes the #151-153 fixes and #154 noise pass. #152's
 service receipt missed real UI failures, corrected by #153. #155 additionally closes
 stale filtered Events navigation and the pre-existing close-threshold overlap.
 Production normal collection, drawn charts, Events quiet filtering and automatic/manual

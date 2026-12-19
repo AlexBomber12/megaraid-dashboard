@@ -1,41 +1,37 @@
 # Production state and remaining work
 
-Documentation updated **2026-11-08**. Production acceptance: **2026-11-08**, SERVER. This is dated verification, not a live
-health feed. Detailed telemetry and exact backup/status receipts remain private,
-in ignored recovery material. Do not publish credentials, serials or raw logs.
+**SERVER verified 2026-12-19.** [Release #178 acceptance](RELEASE_178_ACCEPTANCE.md)
+records the switch from #170, two successful scheduled cycles and the limits of
+the evidence. This dated record is not a live health feed. Keep receipts, credentials,
+serials, backup locations and detailed telemetry private.
 
 ## Scope of this record
 
-The installation below was observed on 2026-11-08. Recheck the running SHA and schema
-with authorization before any rollout. The managed deploy tool at commit `059d2f3`
-requires `0010_event_outcome`. The recorded `0009_event_deliveries` installation
-needs a separately approved migration and tested database restore before that path
-can be used. Reverting code alone leaves the database unchanged.
+Check the running SHA and schema again before any intervention. #170 already ran
+0010. The November #155 / 0009 procedure is obsolete for this installation.
+The #178 transition used a dedicated kit because the Alembic transaction code
+changed. The previous application release is #170 (`059d2f3`).
 
 ## Installed release
 
-**PR #155 is installed and verified; #154 and all earlier fixes are included.** The owner also confirmed on 2026-11-06 that
-physical Locate identification has been checked for all eight cages. The real Buzzer
-Enable/Disable setting round trip and audit also passed; acoustic alarm is not certified.
-
 | Item | Verified state |
 | --- | --- |
-| Application | `8da1a9369342212767c49af190e2e513aae988d7`, merged [PR #155](https://github.com/AlexBomber12/megaraid-dashboard/pull/155) |
+| Application | `0b1cb351b82de0332364c62f0e4eaa2754f7a40e`, [PR #178](https://github.com/AlexBomber12/megaraid-dashboard/pull/178) |
 | Public origin | <https://megaraid.alexbomber.com/>; nginx HTTPS and Basic authentication |
 | Service | `megaraid-dashboard.service`, user/group `megaraid`, active/running at verification |
 | Hardening exception | `NoNewPrivileges=no` for the reviewed sudo-based rollout; fresh-install defaults differ |
-| Working directory | `/opt/megaraid-dashboard-ui-8da1a93` |
+| Working directory | `/opt/megaraid-dashboard-ui-0b1cb35` |
 | Local application port | `8090`; application/database/Collector health verified |
 | Metrics | `127.0.0.1:8092/metrics`; 1 controller, 8 PD and 1 VD report optimal (0), Collector timestamp fresh |
-| Database | `/var/lib/megaraid-dashboard/megaraid.db`; migration `0009_event_deliveries` |
+| Database | `/var/lib/megaraid-dashboard/megaraid.db`; revision `0010_event_outcome` |
 | Configuration | `/etc/megaraid-dashboard/env`, plus protected rollout env/drop-ins |
 | Hardware | LSI 9270CV-8i / SAS 2208, firmware `23.34.0-0019`, Ubuntu 24.04 |
 | StorCLI | Pinned `1.23.02`, `/usr/local/libexec/megaraid-dashboard/storcli-1.23.02/storcli64` |
 | Binary SHA-256 | `642fff8a3976dbc85406d9f7e8f5f5ce4ceab2753ac68cab5245888b281c8547` |
 | Capability | `full-supported-actions`; `CONTROLLER_READ_ONLY=false` |
-| Maintenance / destructive mode | Both false after deployment acceptance and after the supervised buzzer check; maintenance closed |
+| Maintenance / destructive mode | Both false at preflight, settings preserved at activation |
 | Alarm Buzzer | Owner-selected Enabled retained and confirmed again at #155 acceptance; maintenance closed |
-| Approval policy | 79 exact writes, 25 reads and 8 explicit replacement topologies; preserved |
+| Approval policy | 79 approved commands and 8 replacement topologies confirmed. Policy preserved. 25 read grants recorded previously |
 
 Capability is an authorization ceiling, not permission to exercise a healthy array.
 Authentication, CSRF, identity, exact approval, audit and maintenance/destructive gates
@@ -57,11 +53,13 @@ Do not apply fresh-install `raid-monitor` defaults over this deployment.
 | Shared drive-health assessment | #148, `510ce9b` | SMART/predictive/temperature/error evidence across saved-data views; raw state and command gates preserved |
 | Critical alerts, component/metric grades and monitoring uncertainty | #149, `9f2693e` | 51 isolated incident chains, full action catalog, managed deployment and read-only production acceptance |
 | Shared health vocabulary and retained error badges | #150, `f9e736f` | Healthy labels across views, two isolated badge/recovery cases and production normal-Collector/UI acceptance |
-| Design audit A1-A5 | #151 | Isolated fault/overflow/time/unit scenarios; included in current #155 |
+| Design audit A1-A5 | #151 | Isolated fault/overflow/time/unit scenarios; included in #155 |
 | Shared design rules | #152, `76ebf1f` | Service verified, but UI acceptance found chart/Observed defects; superseded by #153 |
 | Chart lifecycle and Drive Observed correction | #153, `211dfb2` | Real range swaps, automatic/manual saved-sample refresh and two normal Collector runs |
 | Reduced UI noise and clearer Events | #154, `970d16b` | Included in #155 deployment; technical values and actionable reasons retained, duplicate sparkline/tile badge removed |
 | Live filtered Events and threshold label geometry | #155, `8da1a93` | Isolated excluded-event/cursor and text-box regressions; production filter polling, drawn charts and normal Collector/UI acceptance |
+
+### Historical UI acceptance in November 2026
 
 PR #155 had a fresh current-head Codex +1 without findings and all three green CI jobs
 before merge. Reviewed head `fe73a0218728224fd026af4b91c2de8ca3e5c9bb` and installed
@@ -77,7 +75,7 @@ records #154's changes and both independently reproduced #155 fixes.
 | [#155](https://github.com/AlexBomber12/megaraid-dashboard/pull/155) | Global filter revisions independent of event cursor; non-overlapping measured threshold labels | 3430 + one existing skip | 515 | 315 |
 
 These are their respective release checks, not new tests for this documentation.
-All retained the 100% statement/branch gate. Latest released [CI run 42485484927](https://github.com/AlexBomber12/megaraid-dashboard/actions/runs/42485484927)
+All retained the 100% statement/branch gate. Historical #155 [CI run 42485484927](https://github.com/AlexBomber12/megaraid-dashboard/actions/runs/42485484927)
 passed all three jobs, with fresh head review. #155 also passed 60 focused checks.
 
 **Earlier acceptance findings remain historical evidence.** #152 reached service
@@ -167,35 +165,29 @@ Independent availability/freshness monitoring remains unverified. [Delivery cont
 
 ## Recovery after SSH disconnect or repeated activation
 
-The installed #155 release used [versioned deployment](VERSIONED_DEPLOYMENT.md):
-detached systemd execution and a durable root-owned receipt under
-`/var/lib/megaraid-dashboard-deploy/FULL_COMMIT_SHA.json`. It finished `verified`;
-the exact private backup/context is recorded in recovery material. Check status before
-repeating a request. `queued` is not success. Do not restore live DB history after SSH loss.
+The #178 worker finished `verified` at 00:41:17 UTC. With read permission, compare
+the live process and latest Collector timestamp against the durable receipt.
+A receipt describes a completed operation. A healthy endpoint alone can precede
+the first poll. Never rerun activation or restore SQLite on SSH loss alone.
 
 ```bash
 systemctl show megaraid-dashboard.service -pActiveState -pSubState -pWorkingDirectory -pMainPID
 curl --fail --silent --show-error http://127.0.0.1:8090/healthz
-python3 /usr/local/sbin/megaraid-dashboard-deploy.py status --commit 8da1a9369342212767c49af190e2e513aae988d7
+curl --fail --silent --show-error http://127.0.0.1:8092/metrics | grep '^megaraid_collector_last_run_timestamp '
+cat /var/lib/megaraid-dashboard-deploy/0b1cb351b82de0332364c62f0e4eaa2754f7a40e.json
 ```
 
-Guarded managed application rollback is available from its private context; no actual
-production rollback/fault drill has been performed. It preserves newer DB snapshots,
-audit and notification history. #141 was the historical legacy baseline, adopted as
-`verified_external` on 2026-11-01. Old one-shot `/run` receipts and helpers are historical;
-do not execute an old staged release or bypass a baseline refusal.
+Only use the matching protected #178 kit and recovery context after separate
+authorization. Returning to #170 preserves the live 0010 DB. Replacing it loses
+post-backup snapshots, audit and delivery history. Both paths were rehearsed on
+isolated Ubuntu, neither on production. Historical #141 adoption and old one-shot
+helpers cannot recover this release.
 
 ## Remaining work, in order
 
-Shared health vocabulary, A1-A5, #153 lifecycle/Observed findings, #154 presentation
-simplification and the two #155 findings are closed by the accepted current release.
-Capacity semantics and broad cosmetic renaming remain optional, under [design rules](DESIGN_CONSISTENCY.md).
-The earlier documentation PR [#147](https://github.com/AlexBomber12/megaraid-dashboard/pull/147)
-and [knowledge-vault #4](https://github.com/AlexBomber12/knowledge-vault/pull/4) were both
-merged on 2026-11-08; they are no longer pending work. This follow-up reconciles #154-155.
-Local Obsidian update, publication/merge of this follow-up and cross-device sync remain
-separate results. Final handoff requires evidence or an explicit owner-accepted deferral
-for the following two operational gaps, then owner acceptance.
+Repeat authorized browser checks on #178 and verify historical data against the
+preflight backup. Keep the November UI results dated. Before final handoff, record
+evidence or an explicit owner deferral for the first two operational gaps below.
 
 1. Inspect existing independent app/Collector monitoring; add only missing incident-only coverage.
 2. Verify recurring backups, retention/off-host storage and a separate-copy restore.
@@ -208,6 +200,7 @@ observer or automatic update. Deployment backup is not recurring recovery proof.
 
 ## Documentation map
 
+- [Release #178 acceptance](RELEASE_178_ACCEPTANCE.md).
 - [Release #155 acceptance](RELEASE_155_ACCEPTANCE.md).
 - [Design consistency and regression checks](DESIGN_CONSISTENCY.md).
 - [Critical scenario audit](CRITICAL_SCENARIOS_AUDIT.md), [drive-health contract](DRIVE_HEALTH.md).

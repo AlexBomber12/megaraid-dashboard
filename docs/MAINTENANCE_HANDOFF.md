@@ -1,12 +1,12 @@
 # Maintenance handoff
 
-Updated **2026-11-08** for Alexey. The owner requested a handoff and maintenance plan,
+Updated **2026-12-19** for Alexey. The owner requested a handoff and maintenance plan,
 without recurring automatic checks. No new chat, automation, observer or timer is created.
 
 ## Start here
 
 1. Read [current state](CURRENT_STATE.md) and verify the actual installed revision.
-   `8da1a93` (#155) is the verified production application at this checkpoint.
+   [#178 / `0b1cb35`](RELEASE_178_ACCEPTANCE.md) is the verified production application.
 2. Read [the runbook](RUNBOOK.md), [notification contract](TELEGRAM_ALERTS.md) and
    [deployment procedure](VERSIONED_DEPLOYMENT.md) for the task.
 3. Begin read-only. An old note/screenshot/incident is not permission to operate a
@@ -16,7 +16,14 @@ Completed UI/Learn Cycle findings are closed. Independent app/Collector monitori
 recurring backup/restore proof remain open in [the roadmap](roadmap.md). Do not describe
 them as installed/tested merely because this handoff exists.
 
-## Release #155 acceptance and transfer gates
+## Release #178 and transfer gates
+
+The #170 → #178 update kept schema 0010. Two scheduled cycles passed.
+A local SQLite copy passed an isolated restore check. The application rollback
+and emergency restoration drills used synthetic data on Ubuntu 24.04.
+Authenticated UI checks and a full post-switch history comparison remain open.
+
+### Historical #155 checks
 
 Installed `8da1a93` includes #154-155 after green CI and fresh current-head review.
 Managed activation verified on 2026-11-08 at 14:04:55 UTC (15:04:55 Europe/Rome).
@@ -35,13 +42,15 @@ See [release evidence and limits](RELEASE_155_ACCEPTANCE.md).
 the bare per-tile error badge and duplicate sparkline while retaining fault reasons,
 table/detail counters and Error Counter History. #155 fixes live filtered category
 counts and measured threshold label overlap. #153's chart lifecycle/Observed fix
-remains included. Latest release checks: 3430 default tests (one existing skip),
+remains included. #155 checks: 3430 default tests (one existing skip),
 100% statement/branch coverage, 515 safety and 315 Chromium. Faults and sends stay isolated.
+
+### Transfer gates
 
 | Gate | Status | Owner and closure evidence |
 | --- | --- | --- |
 | UI health/design and #154-155 findings | Closed through accepted #155 | Isolated faults/filter/threshold regressions and production read-only acceptance |
-| Prior source/vault documentation | Merged: project #147 and vault #4 on 2026-11-08 | Completed source merge; this follow-up reconciles #154-155; local edit/publication/merge/sync are separate results |
+| Prior source/vault documentation | Merged: project #147 and vault #4 on 2026-11-08 | Local edits, publication, merge and device sync require separate evidence |
 | Independent app/Collector monitoring | Unverified | Alexey: identify the existing observer and prove failure/recovery plus stale-Collector detection, independently of the app, without RAID faults |
 | Recurring recoverable backups | Unverified | Alexey: prove schedule, retention, off-host copy and separate-copy restore integrity/history/delivery state; live DB untouched |
 | Final handoff acceptance | Awaiting operational evidence or explicit deferrals | Alexey records accepted scope, known limits and disposition of the two operational gaps |

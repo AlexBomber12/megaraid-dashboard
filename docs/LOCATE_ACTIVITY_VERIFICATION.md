@@ -124,7 +124,7 @@ further hardware configuration. A command response cannot replace observation.
 | Patrol and CC status/schedules | Saved/live response parsing and browser scenarios | Natural operation observed; no start/stop drill on healthy array |
 | Maintenance, expiry and refusals | Persisted-window and late-revocation tests | Required for the approved one-property operation |
 | Replacement, UGood, spin down, spare and foreign operations | Fake-hardware success/refusal/recovery scenarios | No destructive physical drill; not hardware-certified |
-| Versioned install and rollback | Isolated filesystem, permissions and failure tests | Historical #141 adopted; managed updates through #155 verified; real rollback not drilled |
+| Versioned install and rollback | Isolated filesystem, permissions and failure tests | Historical #141 adopted; [managed #178 verified](RELEASE_178_ACCEPTANCE.md); real rollback not drilled |
 
 These are separate acceptance boundaries. Keep unresolved physical behavior visible
 in release notes and handoff; do not describe the dashboard as all buttons fully

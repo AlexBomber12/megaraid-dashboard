@@ -202,4 +202,4 @@ is excluded by current category/severity/combined filters; quiet polls retain th
 navigation node and do not advance the cursor past hidden events. Close threshold
 labels fit measured boxes at both plot edges. These new-event/extreme-threshold
 scenarios use disposable databases and FakeStorcli; production acceptance uses normal
-collection and existing saved data. [Current evidence](RELEASE_155_ACCEPTANCE.md).
+collection and existing saved data. [November evidence](RELEASE_155_ACCEPTANCE.md).

@@ -1,30 +1,14 @@
-# Obsidian maintenance handoff — 2026-11-08
+# Obsidian maintenance handoff — 2026-12-19
 
-Canonical source: [CURRENT_STATE.md](CURRENT_STATE.md). Installed `8da1a93` (#155)
-includes #154 noise reduction, live filtered Events category/count revision and
-measured non-overlapping threshold labels. [Acceptance](RELEASE_155_ACCEPTANCE.md)
-records exact historical and current boundaries. Health remains Healthy / Attention /
-Critical / Unknown. Aggregate counts, fault reasons, table/detail counters and Error
-Counter History remain; the bare tile number and duplicate sparkline are removed.
+Use [current state](CURRENT_STATE.md) and [#178 acceptance](RELEASE_178_ACCEPTANCE.md).
+Record #170 → #178 on schema 0010, the verified worker and second Collector cycle.
+Separate the local preflight copy from the worker backup. Keep the private recovery
+context out of project docs. Application rollback preserves newer records. Database
+restore loses them. Both were rehearsed with synthetic data only. The November
+[#155 UI acceptance](RELEASE_155_ACCEPTANCE.md) remains historical.
 
-Managed verification: 2026-11-08 14:04:55 UTC (15:04:55 Europe/Rome), from `211dfb2`.
-Initial acceptance saw one normal Collector completion; documentation follow-up saw two.
-Health/metrics/settings/policy/configuration and process warning/error/traceback checks
-passed. Drive Observed advanced automatically 14:55 -> 15:04 Europe/Rome; completed
-manual refresh read the same latest saved sample. Drawn charts/ranges and Events
-combined/empty filters with quiet polling passed. Excluded new events and close
-thresholds were tested only with disposable data. No production injections or RAID writes.
-
-Latest release evidence: 3430 default tests (one existing skip), 100% statement/branch
-coverage, 515 safety and 315 Chromium; fresh +1 and all three CI jobs green. Historical
-#151-153 chart/Observed and physical mapping/sort evidence remains dated.
-
-All eight physical Locate LEDs are owner-confirmed. Buzzer setting/audit round trip
-passed previously; owner-selected Enabled and closed maintenance are retained.
-Silence/acoustic output and a real production rollback remain unverified.
-Project documentation #147 and knowledge-vault #4 were merged on 2026-11-08.
-They are no longer pending. This follow-up's publication/merge, local note update
-and cross-device sync are distinct results; no cross-device sync is claimed.
+Keep the homelab restore map, maintenance policy and notifications index consistent
+with the two primary notes. Local edits, PRs, merges and device sync are separate.
 
 Maintain these `AlexBomber12/knowledge-vault` notes together:
 

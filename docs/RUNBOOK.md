@@ -3,14 +3,18 @@
 This runbook is the operator reference for routine checks, common incidents, and recovery
 tasks. Generic command examples below use fresh-install defaults (`raid-monitor`,
 `/opt/megaraid-dashboard`, optional `/raid/` prefix). Existing SERVER instead uses
-`megaraid`, `/opt/megaraid-dashboard-ui-8da1a93` and the root HTTPS origin.
+`megaraid`, `/opt/megaraid-dashboard-ui-0b1cb35` and the root HTTPS origin.
 Use [CURRENT_STATE.md](CURRENT_STATE.md) for the observed release, protected rollout
 configuration, test evidence and remaining work. Resolve the effective account and
 release before adapting generic commands; do not print secret environment values.
 
 ## Current production and safe verification
 
-Release `8da1a93` (#155) is deployed and verified. Physical S0-S7 cage labels and
+[Release #178](RELEASE_178_ACCEPTANCE.md) (`0b1cb35`) was verified on 2026-12-19.
+Both #170 and #178 use `0010_event_outcome`. Check the first and next successful
+Collector timestamps after a restart. HTTP health alone can precede either cycle.
+
+**Earlier UI and hardware evidence.** Physical S0-S7 cage labels and
 Drives sorting retain real controller addresses; all eight LEDs are owner-confirmed. Compact Actions, drive DG/Span/Row, shared Collector
 ages, observed Patrol scheduling and CacheVault learn-date recovery are active.
 Health assessments use Healthy / Attention / Critical / Unknown. The 8 Healthy
@@ -20,7 +24,7 @@ Raw firmware codes are visible diagnostic fields/inline values, not competing he
 grades. #155 fixes filtered Events category/count updates independently of its list
 cursor and spaces threshold labels within plot bounds.
 
-Current #155 acceptance: normal Collector, both painted charts, range selection,
+November #155 acceptance: normal Collector, both painted charts, range selection,
 combined/empty Events filters and quiet polling passed. Drive Observed advanced
 14:55 -> 15:04 Europe/Rome automatically; Refresh now completed against that same
 latest saved sample. Earlier #153 two-sample 7d/365d/30d and reverse-sort checks stay
@@ -32,9 +36,8 @@ Do not force a hardware poll or a RAID operation for this check.
 The Telegram transport test reached the owner; no real hardware failure was induced.
 
 After an SSH disconnect, check service WorkingDirectory/health and the matching
-rollout status before taking action. The #155 managed rollout finished `verified`;
-current and future compatible updates use [versioned deployment](VERSIONED_DEPLOYMENT.md), whose durable receipt
-survives reboot and whose repeated verified request returns already_installed.
+rollout status before taking action. The #178 worker used a separate pinned kit.
+Reserve [versioned deployment](VERSIONED_DEPLOYMENT.md) for compatible pairs.
 See [the exact recovery checks](CURRENT_STATE.md#recovery-after-ssh-disconnect-or-repeated-activation).
 Never bypass the guard or restore the database solely because the terminal disconnected.
 
@@ -346,6 +349,10 @@ monitoring uncertainty as healthy hardware.
 
 ### Roll back to a prior version
 
+> For SERVER #178 → #170, use the authorized private application rollback with
+> the matching receipt. Both releases use 0010. Do not downgrade or replace
+> the DB. The generic cross-schema instructions below do not apply to this pair.
+
 1. Stop the service.
    Expected output: the application is not serving or collecting during rollback.
 2. Back up the current SQLite database and environment file.
@@ -468,7 +475,7 @@ monitoring uncertainty as healthy hardware.
 
 ## Existing megaraid production service
 
-For the installed `8da1a93` release, pinned StorCLI 1.23.02 and full-capability
+For the installed `0b1cb35` release, pinned StorCLI 1.23.02 and full-capability
 policy, follow [the current checkpoint](CURRENT_STATE.md) and the
 [full rollout contract](STORCLI_FULL_ROLLOUT.md). Production runs as `megaraid`;
 installer `raid-monitor` defaults must not replace its service configuration.

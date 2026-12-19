@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## Production checkpoint — 2026-12-19 (#170 → #178)
+
+- [SERVER #178](docs/RELEASE_178_ACCEPTANCE.md) retained schema 0010 and the existing
+  controller policy. Two scheduled collection cycles succeeded.
+- #171–173 address SMART and drive identity conflicts, SQLite revision changes and
+  daily retention, future samples and partial live updates.
+- #174–176 cover Locate receipts, cancellation, logging, maintenance failures and
+  restricted fresh installs. Existing SERVER retained its service account.
+- #177 records the audit and verification rules. #178 bounds subprocess cleanup
+  when descendants inherit StorCLI output pipes.
+
+## Previously shipped by #170
 
 - Added critical firmware log alerts, a persistent per-controller cursor and shared read caching.
 
-- Unified event levels, explicit recoveries and firmware severity filtering. Schema revision 0010 requires a separate migration rollout.
+- Unified event levels, explicit recoveries and firmware severity filtering. SERVER already used schema 0010 before #178.
 
 
 ## Production checkpoint — 2026-11-08 (#154-155)

@@ -2,13 +2,19 @@
 
 Implementation-audit base: `6385bfbb7af81da564fcef8c97988cf665ab8a31` (historical).
 The contract below is verified with redacted fixtures and mocked pipeline tests.
-At the [2026-11-08 documentation checkpoint](CURRENT_STATE.md), SERVER runs `8da1a93` (#155)
+At the [2026-12-19 documentation checkpoint](CURRENT_STATE.md), SERVER runs `0b1cb35` (#178)
 with automatic Telegram enabled. A single neutral test on 2026-10-30 at 22:11:08 UTC
 was API-accepted and receipt confirmed by the owner. No real hardware incident was
 induced; transport delivery and mocked incident behavior are separate evidence.
 This docs update sends no message or changes service/notification configuration.
 
 ## Detection to delivery
+
+The firmware log follows a separate path in `services/firmware_alerts.py`.
+The first complete observation establishes a cursor. New critical entries can
+generate a `controller_firmware_alert` batch. A serial change or a confirmed
+sequence reset establishes a new baseline. Preserve cursor and delivery state
+when investigating repeated or missing alerts.
 
 1. `services/event_detector.py::detect` compares saved/current structured snapshots.
    Baseline/new VD/PD/CacheVault discoveries emit unhealthy-state/counter/flag events;
